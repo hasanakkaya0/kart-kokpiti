@@ -84,11 +84,7 @@
       balHtml = lines.join("");
     }
     const ents = filteredEntries(p.id, trip);
-    const sm = K.sharedSummary(App.DB, ents);
-    const cats = Object.entries(sm.byCat).sort((a, b) => b[1] - a[1]);
-    const maxCat = Math.max(1, ...cats.map(c => c[1]));
     const t = trip !== "all" && trip !== "none" ? tripById(trip) : null;
-    const tr = t ? tripRange(t.id) : null;
     /* liste: harcamalar, Berin'in ödeyeceği güne (kartın son ödeme günü) göre gruplu; açık gruplar üstte, kapananlar katlı */
     const O = K.sharedOpen(App.DB, p.id);
     const inTrip = e => trip === "all" || (trip === "none" ? !e.tripId : e.tripId === trip);
@@ -150,6 +146,7 @@
             <button class="btn" data-act="shAdd">+ Harcama</button>
             <button class="btn ghost" data-act="shSettle">${ic("users")} Hesaplaş</button>
             <button class="btn ghost" data-act="shShare" data-trip="all">${ic("share")} Özeti paylaş</button>
+            <button class="btn ghost" data-act="shStats">${ic("chart")} ${t ? esc(t.name) : "İstatistik"}</button>
           </div>
         </div>
       </div>
@@ -160,9 +157,25 @@
         <button data-act="shTripForm">+ Gezi</button>
       </div>
       ${openKeys.length ? "" : `<div class="card"><div class="empty">${ents.length ? ic("ok") + " Açık hesap yok, hepsi kapandı." : "Henüz harcama yok."}<br><button class="btn sm soft" style="margin-top:var(--s3)" data-act="shAdd">+ Harcama ekle</button></div></div>`}
-      ${listHtml}
-      <details class="sec-fold" data-fold="shStats"><summary><h2>İstatistik</h2><span class="hint">${t ? esc(t.name) + " toplamı" : "tüm zamanlar"} · kategoriler</span></summary>
-      <div class="card">
+      ${listHtml}`;
+    App.fold = App.fold || {};
+    $$("details[data-fold]", el).forEach(d => {
+      d.open = !!App.fold[d.dataset.fold];
+      d.addEventListener("toggle", () => { App.fold[d.dataset.fold] = d.open; });
+    });
+  };
+
+  /* istatistik penceresi: seçili gezi / tümü için toplamlar ve kategoriler (eski "Tüm harcamalar" kartı) */
+  function openStats() {
+    const p = currentPerson(); if (!p) return;
+    const trip = App.sh.trip;
+    const ents = filteredEntries(p.id, trip);
+    const sm = K.sharedSummary(App.DB, ents);
+    const cats = Object.entries(sm.byCat).sort((a, b) => b[1] - a[1]);
+    const maxCat = Math.max(1, ...cats.map(c => c[1]));
+    const t = trip !== "all" && trip !== "none" ? tripById(trip) : null;
+    const tr = t ? tripRange(t.id) : null;
+    App.modal(`${App.mh("İstatistik · " + esc(p.name))}
         <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap">
           <div><div class="muted" style="font-size:13px;font-weight:600">${t ? ic("plane") + " " + esc(t.name) : trip === "none" ? "Geziye bağlı olmayanlar" : "Tüm harcamalar"}${tr && tr.n ? " · " + K.fmtDate(tr.from) + " – " + K.fmtDate(tr.to, true) : ""}</div>
           <div style="font-size:24px;font-weight:750;letter-spacing:-.02em" class="num">${moneyMultiHtml(sm.tot)}</div>
@@ -175,13 +188,8 @@
           <div><small>Kim ödedi</small><b style="font-size:13px">Sen ${moneyMultiHtml(sm.paidMe)}${K.CCYS.some(c => sm.paidThem[c]) ? "<br>" + esc(p.name) + " " + moneyMultiHtml(sm.paidThem) : ""}</b></div>
         </div>
         ${cats.length ? `<div style="margin-top:var(--s3)">${cats.slice(0, 8).map(([k, v]) => `<div class="catbar"><span>${esc(k)}</span><div class="progress"><i style="width:${Math.round(100 * v / maxCat)}%"></i></div><span>${K.fmt(v, "TRY", { noDec: true })}</span></div>`).join("")}</div>` : ""}
-      </div></details>`;
-    App.fold = App.fold || {};
-    $$("details[data-fold]", el).forEach(d => {
-      d.open = !!App.fold[d.dataset.fold];
-      d.addEventListener("toggle", () => { App.fold[d.dataset.fold] = d.open; });
-    });
-  };
+`, { wide: true });
+  }
 
   /* hesaplaşma: verilen harcamaların açık kısmı, para birimi ve yön başına bir kayıt (bugün tarihli, harcamalara bağlı) */
   function settleRows(rs) {
@@ -505,6 +513,7 @@
     quickShared: () => { if (!people().length) { App.setTab("ortak"); return; } openSharedForm(null); },
     shEdit: d => openSharedForm(d.id),
     shSettle: () => openSettle(null),
+    shStats: () => openStats(),
     shSettleEntry: d => { const p = currentPerson(); if (p) settleRows(K.sharedOpen(App.DB, p.id).rows.filter(r => r.e.id === d.id)); },
     shSettleGroup: d => {
       const p = currentPerson(); if (!p) return;

@@ -851,8 +851,8 @@
   }
   /* kartla yapılan ortak harcamanın düştüğü ekstrenin son ödeme günü (ISO). Kesim gününde yapılan harcama sonraki ekstreye girer.
      Kartsızsa null. */
-  function sharedCardDue(DB, e) {
-    const c = e.cardId && cardById(DB, e.cardId);
+  function sharedCardDue(DB, e, cardId) {
+    const c = (cardId || e.cardId) && cardById(DB, cardId || e.cardId);
     if (!c || !e.d) return null;
     const d = parseISO(e.d);
     for (let k = 0; k < 3; k++) {
@@ -862,14 +862,16 @@
     }
     return null;
   }
-  /* kişinin harcamaları: vade + açık kısım. Vade: kartlıysa ekstrenin son ödeme günü; kartsızsa tarihinden sonraki ilk kartlı vade
-     (yoksa kendi tarihi). Hesaplaşmalar önce bağlı oldukları harcamalara (entryIds), kalanı vadesi en eski açık harcamadan başlayarak
+  /* kişinin harcamaları: vade + açık kısım. Vade: kartlıysa ekstrenin son ödeme günü; kartsızsa o kişiyle en çok kullanılan kartla
+     yapılmış gibi (aynı kesim/ödeme döngüsü; kart yoksa kendi tarihi). Hesaplaşmalar önce bağlı oldukları harcamalara (entryIds), kalanı vadesi en eski açık harcamadan başlayarak
      kapatır. credit: hiçbir harcamaya yetmeyen fazla ödeme (para birimi başına, + = o bana fazla ödedi). */
   function sharedOpen(DB, personId) {
     const ents = DB.shared.entries.filter(e => e.personId === personId);
     const rows = ents.map(e => ({ e, due: sharedCardDue(DB, e), impact: entryImpact(e) }));
-    const cardDues = rows.map(r => r.due).filter(Boolean).sort();
-    rows.forEach(r => { if (!r.due) r.due = cardDues.find(x => x >= (r.e.d || "")) || r.e.d || ""; r.open = r.impact; r.sets = []; });
+    const use = {};
+    ents.forEach(e => { if (e.cardId && cardById(DB, e.cardId)) use[e.cardId] = (use[e.cardId] || 0) + 1; });
+    const mainCard = Object.keys(use).sort((a, b) => use[b] - use[a])[0] || null;
+    rows.forEach(r => { if (!r.due) r.due = (mainCard && sharedCardDue(DB, r.e, mainCard)) || r.e.d || ""; r.open = r.impact; r.sets = []; });
     rows.sort((a, b) => a.due < b.due ? -1 : a.due > b.due ? 1 : (a.e.d || "") < (b.e.d || "") ? -1 : 1);
     const credit = { TRY: 0, EUR: 0, USD: 0 };
     const sets = DB.shared.settlements.filter(s => s.personId === personId).slice().sort((a, b) => (a.d || "") < (b.d || "") ? -1 : 1);
