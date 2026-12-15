@@ -383,6 +383,13 @@ body:has(.modal-bg.open){overflow:hidden}
 .catbar{display:grid;grid-template-columns:110px 1fr 120px;gap:var(--s3);align-items:center;font-size:13px;margin-top:var(--s2)}
 .catbar .progress{height:8px}
 .catbar span:last-child{text-align:right;font-variant-numeric:tabular-nums;color:var(--ink-2)}
+.sh-group{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:var(--s3) var(--s4);margin-top:var(--s3)}
+.sh-group.open{border-color:color-mix(in srgb,var(--accent) 40%,var(--line))}
+.sh-gh{display:flex;justify-content:space-between;align-items:center;gap:var(--s3);flex-wrap:wrap;padding:var(--s1) 0 var(--s2);border-bottom:1px solid var(--line)}
+.sh-gd{font-size:16px;font-weight:650}
+.sh-gh .m{font-size:13px;color:var(--ink-2);margin-top:2px}
+.sh-group:not(.open) .sh-gd{font-size:14px;color:var(--ink-2)}
+.item .r .sh-done{margin-top:var(--s1)}
 .day-h{font-size:12px;font-weight:650;color:var(--ink-3);text-transform:uppercase;letter-spacing:.05em;margin:var(--s4) var(--s1) var(--s1)}
 .eff{font-size:12.5px;font-weight:600;font-variant-numeric:tabular-nums}
 .sbadge{font-size:11px;font-weight:600;padding:2px 7px;border-radius:7px;background:var(--surface-2);color:var(--ink-2)}

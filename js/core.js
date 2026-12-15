@@ -849,6 +849,51 @@
     CCYS.forEach(c => { if (Math.abs(bal[c]) < EPS) bal[c] = 0; });
     return bal;
   }
+  /* kartla yapılan ortak harcamanın düştüğü ekstrenin son ödeme günü (ISO). Kesim gününde yapılan harcama sonraki ekstreye girer.
+     Kartsızsa null. */
+  function sharedCardDue(DB, e) {
+    const c = e.cardId && cardById(DB, e.cardId);
+    if (!c || !e.d) return null;
+    const d = parseISO(e.d);
+    for (let k = 0; k < 3; k++) {
+      const ym = ymAdd(ymOf(d), k);
+      const st = DB.statements.find(s => s.cardId === c.id && s.month === ym && s.cutDate) || { month: ym };
+      if (d < cutDateOf(st, c)) return isoDate(dueDateOf(st, c));
+    }
+    return null;
+  }
+  /* kişinin harcamaları: vade + açık kısım. Vade: kartlıysa ekstrenin son ödeme günü; kartsızsa tarihinden sonraki ilk kartlı vade
+     (yoksa kendi tarihi). Hesaplaşmalar önce bağlı oldukları harcamalara (entryIds), kalanı vadesi en eski açık harcamadan başlayarak
+     kapatır. credit: hiçbir harcamaya yetmeyen fazla ödeme (para birimi başına, + = o bana fazla ödedi). */
+  function sharedOpen(DB, personId) {
+    const ents = DB.shared.entries.filter(e => e.personId === personId);
+    const rows = ents.map(e => ({ e, due: sharedCardDue(DB, e), impact: entryImpact(e) }));
+    const cardDues = rows.map(r => r.due).filter(Boolean).sort();
+    rows.forEach(r => { if (!r.due) r.due = cardDues.find(x => x >= (r.e.d || "")) || r.e.d || ""; r.open = r.impact; r.sets = []; });
+    rows.sort((a, b) => a.due < b.due ? -1 : a.due > b.due ? 1 : (a.e.d || "") < (b.e.d || "") ? -1 : 1);
+    const credit = { TRY: 0, EUR: 0, USD: 0 };
+    const sets = DB.shared.settlements.filter(s => s.personId === personId).slice().sort((a, b) => (a.d || "") < (b.d || "") ? -1 : 1);
+    const apply = (s, pool, left) => {
+      const sign = s.dir === "in" ? 1 : -1;   // in: o bana ödedi → + açıkları kapatır
+      pool.forEach(r => {
+        if (left <= EPS || r.e.ccy !== s.ccy || r.open * sign <= EPS) return;
+        const x = Math.min(left, r.open * sign);
+        r.open = round2(r.open - x * sign); left = round2(left - x);
+        if (r.sets.indexOf(s) < 0) r.sets.push(s);
+      });
+      return left;
+    };
+    const rest = sets.map(s => {
+      const linked = Array.isArray(s.entryIds) && s.entryIds.length ? rows.filter(r => s.entryIds.indexOf(r.e.id) >= 0) : [];
+      return { s, left: apply(s, linked, +s.amount || 0) };
+    });
+    rest.forEach(x => {
+      x.left = apply(x.s, rows, x.left);
+      if (x.left > EPS) credit[x.s.ccy] = round2(credit[x.s.ccy] + (x.s.dir === "in" ? x.left : -x.left));
+    });
+    rows.forEach(r => { if (Math.abs(r.open) < EPS) r.open = 0; });
+    return { rows, credit, settlements: sets };
+  }
   function sharedSummary(DB, entries) {
     const tot = { TRY: 0, EUR: 0, USD: 0 }, mine = { TRY: 0, EUR: 0, USD: 0 }, theirs = { TRY: 0, EUR: 0, USD: 0 };
     const paidMe = { TRY: 0, EUR: 0, USD: 0 }, paidThem = { TRY: 0, EUR: 0, USD: 0 };
@@ -892,7 +937,7 @@
     seed, normalize, uid, round2, pad, isoDate, parseISO, ymOf, ymAdd, ymDiff, clampDate, dayDiff, startOfDay, monthLabel, calc,
     cardById, groupById, effectiveLimit, minRateInfo, cutDateOf, dueDateOf, nextCutDate, ledger, accountsOf,
     rateFor, toTL, carryCost, accrual, tierSetAt, DEFAULT_TIER_SETS, summary, limitUsage, monthlyTotals, instFor, instSum, instDone, installmentLoad, forecast, spendTimeline, simulatePayoff, minMonthlyNeeded, interestReport, cardStmtTL, rateInfo, tierFor, fmtRate, annuity, annuityLeft, nextPeriodMonth, pendingLoad, cardPending, planPayments,
-    myShare, entryImpact, sharedBalance, sharedSummary, fmt, fmtPlain, fmtMulti, fmtDate
+    myShare, entryImpact, sharedBalance, sharedCardDue, sharedOpen, sharedSummary, fmt, fmtPlain, fmtMulti, fmtDate
   };
   if (typeof module !== "undefined" && module.exports) module.exports = API;
   else root.KT = API;

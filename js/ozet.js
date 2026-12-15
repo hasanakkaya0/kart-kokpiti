@@ -238,7 +238,15 @@
           <div class="big">${moneyHtml(S.totalTL)}</div>
           <div class="ccys">${ccyChips}</div>
           <div class="foot">Kesilmiş ekstrelerden kalan · ${rateLine()} · ${t.toLocaleDateString("tr-TR", { day: "numeric", month: "long", year: "numeric" })}</div>
-          ${(() => { const N = sharedNetTL(); return N.total > 0.5 ? `<div class="foot" style="margin-top:var(--s1)">${esc(N.who.join(", "))}'den alacağın <b>${K.fmt(N.total)}</b> düşülünce net borç: <b>${K.fmt(S.totalTL - N.total)}</b></div>` : ""; })()}
+          ${DB.shared.people.map(p => {
+            /* ortak harcamadan alacak: en yakın ödeme gününde gelecek kısım (toplam alacak değil) */
+            const rs = K.sharedOpen(DB, p.id).rows.filter(r => r.open > K.EPS); if (!rs.length) return "";
+            const due = rs.map(r => r.due).sort()[0], amt = { TRY: 0, EUR: 0, USD: 0 };
+            rs.filter(r => r.due === due).forEach(r => { amt[r.e.ccy] = K.round2(amt[r.e.ccy] + r.open); });
+            const tl = K.CCYS.reduce((a, c) => a + (K.toTL(DB, amt[c], c, K.ymOf(t)) || 0), 0);
+            const later = rs.length > rs.filter(r => r.due === due).length;
+            return `<div class="foot" style="margin-top:var(--s1)">${esc(p.name)}'den <b>${K.fmtDate(due, true)}</b>'de gelecek: <b>${K.fmtMulti(amt)}</b>${amt.TRY !== tl ? " (≈ " + K.fmt(tl) + ")" : ""}${later ? " · sonraki aylarda da var" : ""}</div>`;
+          }).join("")}
           ${(() => {
             const lines = [];
             const R = restructLeft(DB, t);

@@ -111,6 +111,32 @@ function base() {
   eq("toplam EUR", sm.tot.EUR, 126);
 }
 
+/* ortak harcama vadesi + hesaplaşma eşleştirme */
+{
+  const DB = base();
+  DB.shared.people.push({ id: "b", name: "Berin" });
+  const E = (id, d, amount, o) => DB.shared.entries.push(Object.assign({ id, personId: "b", d, amount, ccy: "TRY", paidBy: "me", split: { mode: "them" } }, o));
+  E("a", "2026-07-07", 100, { cardId: "c1" });   // kesim 8'den önce → Tem ekstresi, son ödeme 18 Tem
+  E("b", "2026-07-08", 200, { cardId: "c1" });   // kesim günü → Ağu ekstresi, 18 Ağu
+  E("c", "2026-07-20", 300, { cardId: "c2" });   // kesim 25, ödeme 5 → 5 Ağu
+  E("d", "2026-07-21", 50);                       // kartsız → ondan sonraki ilk kartlı vade (5 Ağu)
+  eq("vade kesimden önce", KT.sharedCardDue(DB, DB.shared.entries[0]), "2026-07-18");
+  eq("vade kesim gününde → sonraki", KT.sharedCardDue(DB, DB.shared.entries[1]), "2026-08-18");
+  eq("vade ödeme günü kesimden küçük", KT.sharedCardDue(DB, DB.shared.entries[2]), "2026-08-05");
+  let O = KT.sharedOpen(DB, "b");
+  eq("kartsız vade", O.rows.find(r => r.e.id === "d").due, "2026-08-05");
+  // bağlı ödeme önce kendi harcamasını kapatır, bağsız ödeme en eski vadeden başlar
+  DB.shared.settlements.push({ id: "s1", personId: "b", d: "2026-07-10", ccy: "TRY", amount: 200, dir: "in", entryIds: ["b"] });
+  DB.shared.settlements.push({ id: "s2", personId: "b", d: "2026-07-25", ccy: "TRY", amount: 150, dir: "in" });
+  O = KT.sharedOpen(DB, "b");
+  const open = id => O.rows.find(r => r.e.id === id).open;
+  eq("bağlı ödeme", open("b"), 0);
+  eq("bağsız ödeme eskiden başlar", [open("a"), open("c"), open("d")], [0, 250, 50]);
+  DB.shared.settlements.push({ id: "s3", personId: "b", d: "2026-08-06", ccy: "TRY", amount: 400, dir: "in" });
+  O = KT.sharedOpen(DB, "b");
+  eq("fazla ödeme alacak dengesine", O.credit.TRY, 100);
+}
+
 /* 7) hesap makinesi */
 eq("calc 10000-6000", KT.calc("10000-6000"), 4000);
 eq("calc 1.250,50+300", KT.calc("1.250,50+300"), 1550.5);

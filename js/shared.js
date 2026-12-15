@@ -73,11 +73,12 @@
     const bal = K.sharedBalance(App.DB, p.id);
     const bp = balParts(bal);
     const net = tlOf(bal);
+    const nextDue = (K.sharedOpen(App.DB, p.id).rows.filter(r => r.open > K.EPS).map(r => r.due).sort()[0]) || null;
     let balHtml;
     if (!bp.hasPos && !bp.hasNeg) balHtml = `<div class="v ok">Hesap kapalı ✓</div><div class="s">Aranızda açık borç yok</div>`;
     else {
       const lines = [];
-      if (bp.hasPos) lines.push(`<div class="v ok">${moneyMultiHtml(bp.pos)}</div><div class="s">${esc(p.name)} sana borçlu</div>`);
+      if (bp.hasPos) lines.push(`<div class="v ok">${moneyMultiHtml(bp.pos)}</div><div class="s">${esc(p.name)} sana borçlu${nextDue ? " · sıradaki ödeme günü " + K.fmtDate(nextDue, true) : ""}</div>`);
       if (bp.hasNeg) lines.push(`<div class="v info" style="${bp.hasPos ? "font-size:20px;margin-top:var(--s2)" : ""}">${moneyMultiHtml(bp.neg)}</div><div class="s">sen ${esc(p.name)}'e borçlusun</div>`);
       if (Object.keys(bp.pos).length + Object.keys(bp.neg).length > 1 || !bal.TRY) lines.push(`<div class="s" style="margin-top:var(--s2)">Net ≈ <b>${moneyHtml(Math.abs(net.v), "TRY")}</b> ${net.v >= 0 ? "alacak" : "borç"} (güncel kurla)${net.miss ? " · bazı kurlar eksik" : ""}</div>`);
       balHtml = lines.join("");
@@ -88,29 +89,52 @@
     const maxCat = Math.max(1, ...cats.map(c => c[1]));
     const t = trip !== "all" && trip !== "none" ? tripById(trip) : null;
     const tr = t ? tripRange(t.id) : null;
-    /* liste: harcamalar + (tümü filtresinde) hesaplaşmalar, tarihe göre */
-    const rows = ents.map(e => ({ kind: "e", d: e.d || "", e }));
-    if (trip === "all") DBs().settlements.filter(s => s.personId === p.id).forEach(s => rows.push({ kind: "s", d: s.d, s }));
-    rows.sort((a, b) => b.d < a.d ? -1 : b.d > a.d ? 1 : 0);
-    let lastDay = null;
-    const listHtml = rows.map(r => {
-      let head = "";
-      if (r.d !== lastDay) { lastDay = r.d; head = `<div class="day-h">${r.d ? K.fmtDate(r.d, true) : "Tarihsiz"}</div>`; }
-      if (r.kind === "s") {
-        const s = r.s;
-        return head + `<div class="item clickable" data-act="shEditSettle" data-id="${s.id}" style="--bank:var(--ok)"><span class="bar"></span>
-          <div><div class="t">${ic("users")} ${s.dir === "in" ? esc(p.name) + " sana ödedi" : "Sen " + esc(p.name) + "'e ödedin"}</div><div class="m">${s.paidAs ? "₺ olarak: " + K.fmt(s.paidAs.amount) + " (kur " + String(s.paidAs.rate).replace(".", ",") + ")" : "hesaplaşma"}${s.note ? " · " + esc(s.note) : ""}</div></div>
-          <div class="r"><div class="amt" style="font-size:16px">${moneyHtml(s.amount, s.ccy)}</div></div></div>`;
-      }
-      const e = r.e, imp = K.entryImpact(e);
+    /* liste: harcamalar, Berin'in ödeyeceği güne (kartın son ödeme günü) göre gruplu; açık gruplar üstte, kapananlar katlı */
+    const O = K.sharedOpen(App.DB, p.id);
+    const inTrip = e => trip === "all" || (trip === "none" ? !e.tripId : e.tripId === trip);
+    const groups = {};
+    O.rows.filter(r => inTrip(r.e)).forEach(r => (groups[r.due] = groups[r.due] || []).push(r));
+    const isOpenG = k => groups[k].some(r => Math.abs(r.open) > K.EPS);
+    const openKeys = Object.keys(groups).filter(isOpenG).sort();
+    const closedKeys = Object.keys(groups).filter(k => !isOpenG(k)).sort().reverse();
+    /* hesaplaşma satırı, kapattığı en son grubun altında (yalnızca "Tümü"nde) */
+    const setsAt = {}, unplaced = [];
+    if (trip === "all") O.settlements.forEach(st => {
+      const ks = O.rows.filter(r => r.sets.indexOf(st) >= 0).map(r => r.due).sort();
+      if (ks.length) (setsAt[ks[ks.length - 1]] = setsAt[ks[ks.length - 1]] || []).push(st); else unplaced.push(st);
+    });
+    const setRow = st => `<div class="item clickable" data-act="shEditSettle" data-id="${st.id}" style="--bank:var(--ok)"><span class="bar"></span>
+          <div><div class="t">${ic("users")} ${st.dir === "in" ? esc(p.name) + " sana ödedi" : "Sen " + esc(p.name) + "'e ödedin"}</div><div class="m">${K.fmtDate(st.d, true)} · ${st.paidAs ? "₺ olarak: " + K.fmt(st.paidAs.amount) + " (kur " + String(st.paidAs.rate).replace(".", ",") + ")" : "hesaplaşma"}${st.note ? " · " + esc(st.note) : ""}</div></div>
+          <div class="r"><div class="amt" style="font-size:16px">${moneyHtml(st.amount, st.ccy)}</div></div></div>`;
+    const entRow = r => {
+      const e = r.e, imp = r.impact, op = r.open;
       const c = e.cardId ? K.cardById(App.DB, e.cardId) : null;
       const tt = e.tripId && trip === "all" ? tripById(e.tripId) : null;
-      return head + `<div class="item clickable" data-act="shEdit" data-id="${e.id}" style="--bank:${c ? App.cardColor(c) : "var(--line-2)"}"><span class="bar"></span>
+      const eff = Math.abs(op) <= K.EPS ? (Math.abs(imp) > K.EPS ? `<div class="eff ok">${ic("ok")} kapandı</div>` : `<div class="eff faint">etkisiz</div>`)
+        : `<div class="eff ${op > 0 ? "ok" : "info"}">${op > 0 ? "+" + moneyHtml(op, e.ccy) + " alacak" : "−" + moneyHtml(-op, e.ccy) + " borç"}${Math.abs(op - imp) > K.EPS ? ` <span class="faint">/ ${K.fmt(Math.abs(imp), e.ccy)}</span>` : ""}</div>`;
+      return `<div class="item clickable" data-act="shEdit" data-id="${e.id}" style="--bank:${c ? App.cardColor(c) : "var(--line-2)"}"><span class="bar"></span>
         <div><div class="t">${esc(e.place || "Harcama")} ${App.ccyPill(e.ccy)}${tt ? ` <span class="sbadge">${ic("plane")} ${esc(tt.name)}</span>` : ""}</div>
-        <div class="m">${[e.city, e.cat, e.paidBy === "them" ? esc(p.name) + " ödedi" : "sen ödedin" + (c ? " · " + esc(c.name) : ""), splitLabel(e, p.name)].filter(Boolean).map(x => esc(x)).join(" · ")}</div></div>
-        <div class="r"><div class="amt" style="font-size:16px">${moneyHtml(e.amount, e.ccy)}</div>
-        <div class="eff ${imp > 0 ? "ok" : imp < 0 ? "info" : "faint"}">${imp > 0 ? "+" + moneyHtml(imp, e.ccy) + " alacak" : imp < 0 ? "−" + moneyHtml(-imp, e.ccy) + " borç" : "etkisiz"}</div></div></div>`;
-    }).join("");
+        <div class="m">${[e.d ? K.fmtDate(e.d) : "", e.city, e.cat, e.paidBy === "them" ? esc(p.name) + " ödedi" : "sen ödedin" + (c ? " · " + esc(c.name) : ""), splitLabel(e, p.name)].filter(Boolean).map(x => esc(x)).join(" · ")}</div></div>
+        <div class="r"><div class="amt" style="font-size:16px">${moneyHtml(e.amount, e.ccy)}</div>${eff}
+        ${Math.abs(op) > K.EPS ? `<button class="btn sm ghost sh-done" data-act="shSettleEntry" data-id="${e.id}" title="Bu harcama için hesaplaşıldı olarak işaretle">${ic("ok")} Hesaplaştık</button>` : ""}</div></div>`;
+    };
+    const groupHtml = (k, open) => {
+      const rs = groups[k], net = { TRY: 0, EUR: 0, USD: 0 };
+      rs.forEach(r => { net[r.e.ccy] = K.round2(net[r.e.ccy] + r.open); });
+      const bp2 = balParts(net);
+      const what = bp2.hasPos || bp2.hasNeg
+        ? [bp2.hasPos ? `<span class="ok">${esc(p.name)}'den ${moneyMultiHtml(bp2.pos)}</span>` : "", bp2.hasNeg ? `<span class="info">${esc(p.name)}'e ${moneyMultiHtml(bp2.neg)}</span>` : ""].filter(Boolean).join(" · ")
+        : `<span class="ok">${ic("ok")} hesaplaşıldı</span>`;
+      const late = open && k < K.isoDate(App.today());
+      return `<div class="sh-group${open ? " open" : ""}">
+        <div class="sh-gh"><div><div class="sh-gd">${k ? K.fmtDate(k, true) : "Tarihsiz"}${late ? ' <span class="chip bad">günü geçti</span>' : ""}</div>
+          <div class="m">${what} · ${rs.length} harcama</div></div>
+          ${open ? `<button class="btn sm${late || openKeys[0] === k ? "" : " soft"}" data-act="shSettleGroup" data-due="${k}">${ic("ok")} Hesaplaştık</button>` : ""}</div>
+        <div class="list">${rs.slice().reverse().map(entRow).join("")}${(setsAt[k] || []).map(setRow).join("")}</div></div>`;
+    };
+    const listHtml = openKeys.map(k => groupHtml(k, true)).join("")
+      + (closedKeys.length || unplaced.length ? `<details class="sec-fold" data-fold="shClosed"><summary><h2>Kapananlar</h2><span class="hint">${closedKeys.length} ödeme günü${unplaced.length ? " · " + unplaced.length + " eşleşmeyen ödeme" : ""}</span></summary>
+        ${closedKeys.map(k => groupHtml(k, false)).join("")}${unplaced.length ? `<div class="sh-group"><div class="sh-gh"><div><div class="sh-gd">Harcamaya eşleşmeyen ödemeler</div><div class="m">fazla ödeme ya da harcaması silinmiş</div></div></div><div class="list">${unplaced.map(setRow).join("")}</div></div>` : ""}</details>` : "");
 
     el.innerHTML = `
       <div class="person-tabs">
@@ -135,6 +159,9 @@
         <button class="${trip === "none" ? "on" : ""}" data-act="shTrip" data-id="none">Gezisiz</button>
         <button data-act="shTripForm">+ Gezi</button>
       </div>
+      ${openKeys.length ? "" : `<div class="card"><div class="empty">${ents.length ? ic("ok") + " Açık hesap yok, hepsi kapandı." : "Henüz harcama yok."}<br><button class="btn sm soft" style="margin-top:var(--s3)" data-act="shAdd">+ Harcama ekle</button></div></div>`}
+      ${listHtml}
+      <details class="sec-fold" data-fold="shStats"><summary><h2>İstatistik</h2><span class="hint">${t ? esc(t.name) + " toplamı" : "tüm zamanlar"} · kategoriler</span></summary>
       <div class="card">
         <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap">
           <div><div class="muted" style="font-size:13px;font-weight:600">${t ? ic("plane") + " " + esc(t.name) : trip === "none" ? "Geziye bağlı olmayanlar" : "Tüm harcamalar"}${tr && tr.n ? " · " + K.fmtDate(tr.from) + " – " + K.fmtDate(tr.to, true) : ""}</div>
@@ -148,11 +175,28 @@
           <div><small>Kim ödedi</small><b style="font-size:13px">Sen ${moneyMultiHtml(sm.paidMe)}${K.CCYS.some(c => sm.paidThem[c]) ? "<br>" + esc(p.name) + " " + moneyMultiHtml(sm.paidThem) : ""}</b></div>
         </div>
         ${cats.length ? `<div style="margin-top:var(--s3)">${cats.slice(0, 8).map(([k, v]) => `<div class="catbar"><span>${esc(k)}</span><div class="progress"><i style="width:${Math.round(100 * v / maxCat)}%"></i></div><span>${K.fmt(v, "TRY", { noDec: true })}</span></div>`).join("")}</div>` : ""}
-      </div>
-      <div class="card" style="padding-top:var(--s2)">
-        <div class="list">${listHtml || `<div class="empty">Henüz harcama yok.<br><button class="btn sm soft" style="margin-top:var(--s3)" data-act="shAdd">+ İlk harcamayı ekle</button></div>`}</div>
-      </div>`;
+      </div></details>`;
+    App.fold = App.fold || {};
+    $$("details[data-fold]", el).forEach(d => {
+      d.open = !!App.fold[d.dataset.fold];
+      d.addEventListener("toggle", () => { App.fold[d.dataset.fold] = d.open; });
+    });
   };
+
+  /* hesaplaşma: verilen harcamaların açık kısmı, para birimi ve yön başına bir kayıt (bugün tarihli, harcamalara bağlı) */
+  function settleRows(rs) {
+    const by = {};
+    rs.filter(r => Math.abs(r.open) > K.EPS).forEach(r => {
+      const k = r.e.ccy + (r.open > 0 ? "+" : "-");
+      (by[k] = by[k] || { ccy: r.e.ccy, dir: r.open > 0 ? "in" : "out", amount: 0, ids: [] });
+      by[k].amount = K.round2(by[k].amount + Math.abs(r.open)); by[k].ids.push(r.e.id);
+    });
+    const list = Object.values(by);
+    if (!list.length) return;
+    const snap = App.snap(), d = K.isoDate(App.today());
+    list.forEach(x => DBs().settlements.push({ id: K.uid("st"), personId: rs[0].e.personId, d, ccy: x.ccy, amount: x.amount, dir: x.dir, note: "", entryIds: x.ids }));
+    App.commit("Hesaplaşma kaydedildi: " + list.map(x => K.fmt(x.amount, x.ccy)).join(" + "), snap);
+  }
 
   /* ================= harcama formu ================= */
   function openSharedForm(id) {
@@ -461,6 +505,12 @@
     quickShared: () => { if (!people().length) { App.setTab("ortak"); return; } openSharedForm(null); },
     shEdit: d => openSharedForm(d.id),
     shSettle: () => openSettle(null),
+    shSettleEntry: d => { const p = currentPerson(); if (p) settleRows(K.sharedOpen(App.DB, p.id).rows.filter(r => r.e.id === d.id)); },
+    shSettleGroup: d => {
+      const p = currentPerson(); if (!p) return;
+      const tr = App.sh.trip, inTrip = e => tr === "all" || (tr === "none" ? !e.tripId : e.tripId === tr);
+      settleRows(K.sharedOpen(App.DB, p.id).rows.filter(r => r.due === d.due && inTrip(r.e)));
+    },
     shEditSettle: d => openSettle(d.id),
     shShare: d => openShare(d.trip)
   });

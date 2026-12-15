@@ -28,7 +28,7 @@ login is required, so a visitor can look at the source but can't actually use th
   pending authorizations ("provizyon"), and a limit bar that accounts for all of them.
 - **Refunds, credits and foreign-to-TL conversion** handled explicitly, so totals and minimums stay consistent with the bank.
 - **When money is short:** "Distribute my cash" (late minimums first, then due-soon minimums, then the highest-interest debt) and a **debt payoff plan** with end month, total interest and month-by-month table.
-- **Shared expenses ledger:** multiple people, trip groups, per-currency balances, flexible splits (half / mine / theirs / custom / percentage), partial settlements, WhatsApp/CSV summaries.
+- **Shared expenses ledger:** multiple people, trip groups, per-currency balances, flexible splits (half / mine / theirs / custom / percentage), grouped by the due date of the statement each expense lands on (open dates first, settled ones folded away), one-tap settlement per due date or per expense, partial settlements, WhatsApp/CSV summaries.
 - **Import / export:** JSON backup and restore, Excel export, import from the original spreadsheet.
 - **Optional cross-device sync:** when configured, signing in mirrors data to a private Firestore project in real time — no setup for a visitor, since login is restricted to the owner's own account.
 - **Keyboard-first:** single-key shortcuts for the common actions; works on desktop and phone; light and dark themes.
@@ -57,7 +57,7 @@ js/raporlar.js      Reports: debt trend, monthly interest, payment history
 js/ayarlar.js       Settings, exchange-rate fetching, shared-limit groups
 js/shared.js        Shared expenses
 js/io.js            import / export (Excel, JSON, legacy data), sample data
-tests/core.test.js  node tests/core.test.js  -> 152 tests
+tests/core.test.js  node tests/core.test.js  -> 159 tests
 eslint.config.mjs   npx --yes eslint js  -> development lint (not needed to run the app)
 ```
 
