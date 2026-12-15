@@ -1,5 +1,6 @@
 # yerel geliştirme notları ve araç klasörleri — depoya girmez
 CLAUDE.md
+DEVAM.md
 .claude/
 node_modules/
 *.bak
