@@ -40,7 +40,9 @@
     else meta = `Son ödeme <b>${K.fmtDate(r.due)}</b>` + (r.minGap > K.EPS ? ` · asgari eksik <b class="${r.status === "late" ? "bad" : ""}">${K.fmt(r.minGap, it.ccy)}</b>` : ` · asgari ✓`);
     const A = it.accr || {};
     const interest = !(A.full > K.EPS) ? "" : r.rem > K.EPS
-      ? `<div class="m bad">${ic("fire")} Faiz işliyor · şimdiye ${K.fmt(A.sofar, it.ccy)} · ${K.fmtDate(A.nextCut)}'e kadar ≈ ${K.fmt(A.full, it.ccy)}</div>`
+      ? (A.provisional
+        ? `<div class="m warn">${ic("fire")} Tamamı ${K.fmtDate(r.due)}'e kadar ödenmezse faiz: şimdiye ${K.fmt(A.sofar, it.ccy)} · ${K.fmtDate(A.nextCut)}'e kadar ≈ ${K.fmt(A.full, it.ccy)}</div>`
+        : `<div class="m bad">${ic("fire")} Faiz işliyor · şimdiye ${K.fmt(A.sofar, it.ccy)} · ${K.fmtDate(A.nextCut)}'e kadar ≈ ${K.fmt(A.full, it.ccy)}</div>`)
       : `<div class="m warn">${ic("soon")} ${A.lateDays} gün geç kapandı · ≈ ${K.fmt(A.full, it.ccy)} faiz ${K.MONTHS[A.nextCut.getMonth()]} ekstresine gelecek</div>`;
     return `<div class="item ${opts && opts.dim ? "dim" : ""}" data-card="${c.id}" data-ccy="${it.ccy}" style="--bank:${cardColor(c)}">
       <span class="bar"></span>
@@ -301,7 +303,7 @@
 
     /* 8) işleyen faiz: gün bazında, üstteki yıl faizi kutusuyla aynı kaynak */
     W.faiz = { size: "w4", name: "İşleyen faiz", html: `<div class="card clickable" data-act="goReports" title="Raporlarda aylık faizi gör">${wh("İşleyen faiz", "bugüne kadar")}
-      ${IR.accruing > K.EPS ? `<div class="fz-num">${moneyHtml(IR.accruing)}</div><div class="fz-sub">sonraki ekstrelere eklenecek</div>`
+      ${IR.accruing > K.EPS ? `<div class="fz-num">${moneyHtml(IR.accruing)}</div><div class="fz-sub">${IR.accruingSoft > K.EPS ? (IR.accruingSoft >= IR.accruing - K.EPS ? "dönem borçları son ödeme gününe kadar tamamen ödenirse silinir" : `${K.fmt(IR.accruingSoft)} kısmı son ödemeye kadar tamamen ödenirse silinir`) : "sonraki ekstrelere eklenecek"}</div>`
         : `<div class="fz-num ok">${moneyHtml(0)}</div><div class="fz-sub">Şu an faiz işleyen hesap yok ✓</div>`}
       <div class="fz-sub faint">${t.getFullYear()} yılında ekstrelere giren: ${K.fmt(IR.total)}</div></div>` };
 

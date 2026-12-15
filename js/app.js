@@ -438,16 +438,31 @@
       App.commit("Asgari kuralı güncellendi: " + K.fmtPlain(th) + " ve altı %" + lo + ", üstü %" + hi);
     },
     saveRates2: () => {
-      const T = App.DB.settings.rateTiers, tx = K.calc(val("fTax"));
+      const sets = App.DB.settings.tierSets, tx = K.calc(val("fTax"));
       if (!(tx >= 1 && tx < 3)) return toast("Vergi çarpanı 1 ile 3 arasında olmalı");
-      const nt = T.map((x, i) => ({ max: x.max == null ? null : K.calc(val("tMax" + i)), akt: K.calc(val("tAkt" + i)), gec: K.calc(val("tGec" + i)) }));
-      if (nt.some(x => !(x.akt > 0 && x.akt < 50) || !(x.gec > 0 && x.gec < 50) || (x.max != null && !(x.max > 0)))) return toast("Geçerli oranlar gir");
-      for (let i = 1; i < nt.length; i++) if (nt[i].max != null && nt[i].max <= nt[i - 1].max) return toast("Kademe sınırları artan sırada olmalı");
-      App.DB.settings.rateTiers = nt.map(x => ({ max: x.max == null ? null : K.round2(x.max), akt: K.round2(x.akt), gec: K.round2(x.gec) }));
+      const ns = [];
+      for (let j = 0; j < sets.length; j++) {
+        const from = j === 0 ? null : val("tFrom" + j);
+        if (j > 0 && !/^\d{4}-\d{2}-\d{2}$/.test(from)) return toast("Her dönem için başlangıç tarihi gir");
+        if (j > 1 && from <= ns[j - 1].from) return toast("Dönem tarihleri artan sırada olmalı");
+        const nt = sets[j].tiers.map((x, i) => ({ max: x.max == null ? null : K.calc(val(`tMax${j}_${i}`)), akt: K.calc(val(`tAkt${j}_${i}`)), gec: K.calc(val(`tGec${j}_${i}`)) }));
+        if (nt.some(x => !(x.akt > 0 && x.akt < 50) || !(x.gec > 0 && x.gec < 50) || (x.max != null && !(x.max > 0)))) return toast("Geçerli oranlar gir");
+        for (let i = 1; i < nt.length; i++) if (nt[i].max != null && nt[i].max <= nt[i - 1].max) return toast("Kademe sınırları artan sırada olmalı");
+        ns.push({ from, tiers: nt.map(x => ({ max: x.max == null ? null : K.round2(x.max), akt: K.round2(x.akt), gec: K.round2(x.gec) })) });
+      }
+      App.DB.settings.tierSets = ns;
       App.DB.settings.taxMult = K.round2(tx);
       App.commit("Faiz kademeleri kaydedildi");
     },
-    resetTiers: () => { const s0 = App.snap(); App.DB.settings.rateTiers = K.seed().settings.rateTiers; App.DB.settings.taxMult = 1.3; App.commit("TCMB varsayılan kademeleri yüklendi", s0); }
+    addTierSet: () => {
+      const sets = App.DB.settings.tierSets, last = sets[sets.length - 1], today = K.isoDate(App.today());
+      if (last.from && last.from >= today) return toast("Son dönem zaten bugün ya da sonrası başlıyor — önce onu düzenle");
+      const s0 = App.snap();
+      sets.push({ from: today, tiers: last.tiers.map(x => Object.assign({}, x)) });
+      App.commit("Yeni oran dönemi eklendi — oranları ve tarihi düzenleyip kaydet", s0);
+    },
+    delTierSet: d => { const j = +d.j; if (!(j > 0)) return; const s0 = App.snap(); App.DB.settings.tierSets.splice(j, 1); App.commit("Oran dönemi silindi", s0); },
+    resetTiers: () => { const s0 = App.snap(); App.DB.settings.tierSets = K.seed().settings.tierSets; App.DB.settings.taxMult = 1.3; App.commit("TCMB varsayılan kademeleri yüklendi", s0); }
   });
 
   /* ================= klavye ================= */

@@ -77,15 +77,17 @@
           </div>
         </div>
         <div>
-          <div class="sec-title"><h2>Faiz kademeleri</h2><span class="hint">TCMB azami · aylık %</span></div>
+          <div class="sec-title"><h2>Faiz kademeleri</h2><span class="hint">TCMB azami · aylık % · ekstrenin kesim tarihine göre</span></div>
           <div class="card" data-enter="saveRates2">
-            <div class="trow head tiers"><span>Dönem borcu</span><span>Akdi %</span><span>Gecikme %</span></div>
-            ${(st.rateTiers || []).map((x, i, T) => `<div class="trow tiers"><span>${i === 0 ? `<input type="text" inputmode="decimal" id="tMax0" value="${x.max}" style="width:100px"> ₺ altı` : x.max == null ? `${K.fmtPlain(T[i - 1].max)} ₺ üstü` : `${K.fmtPlain(T[i - 1].max)} – <input type="text" inputmode="decimal" id="tMax${i}" value="${x.max}" style="width:100px"> ₺`}</span>
-              <input type="text" inputmode="decimal" id="tAkt${i}" value="${String(x.akt).replace(".", ",")}"><input type="text" inputmode="decimal" id="tGec${i}" value="${String(x.gec).replace(".", ",")}"></div>`).join("")}
+            ${(() => { const cur = K.tierSetAt(DB, t); return st.tierSets.map((S, j) => `<div class="tierset" style="${j ? "margin-top:var(--s4);padding-top:var(--s3);border-top:1px solid var(--line)" : ""}">
+              <div class="kv-line" style="border:0;padding-top:0"><span>${j === 0 ? "<b>İlk dönem</b>" : `<input type="date" id="tFrom${j}" value="${esc(S.from || "")}" style="width:auto"> <b>tarihinden itibaren</b>`}${S === cur ? ' <span class="pill">şu an geçerli</span>' : ""}</span>${j ? `<button class="iconbtn sm plain" data-act="delTierSet" data-j="${j}" title="Bu dönemi sil" aria-label="Bu dönemi sil">${ic("close")}</button>` : ""}</div>
+              <div class="trow head tiers"><span>Dönem borcu</span><span>Akdi %</span><span>Gecikme %</span></div>
+              ${S.tiers.map((x, i, T) => `<div class="trow tiers"><span>${i === 0 ? `<input type="text" inputmode="decimal" id="tMax${j}_0" value="${x.max}" style="width:100px"> ₺ altı` : x.max == null ? `${K.fmtPlain(T[i - 1].max)} ₺ üstü` : `${K.fmtPlain(T[i - 1].max)} – <input type="text" inputmode="decimal" id="tMax${j}_${i}" value="${x.max}" style="width:100px"> ₺`}</span>
+                <input type="text" inputmode="decimal" id="tAkt${j}_${i}" value="${String(x.akt).replace(".", ",")}"><input type="text" inputmode="decimal" id="tGec${j}_${i}" value="${String(x.gec).replace(".", ",")}"></div>`).join("")}</div>`).join(""); })()}
             <div class="row3" style="margin-top:var(--s3)"><div><label class="lbl" style="margin-top:0">Vergi çarpanı</label><input type="text" id="fTax" inputmode="decimal" value="${String(st.taxMult).replace(".", ",")}"></div></div>
-            <div class="note" style="margin-top:var(--s3)">Her kartın faizi o ekstrenin <b>dönem borcuna</b> göre kademeden seçilir, üstüne KKDF %15 + BSMV %15 (×1,30) eklenir. Asgari ödenip kalan devrederse akdi faiz, asgarinin altında kalınırsa eksik kısma gecikme faizi işler. TCMB oranları değiştirirse buradan güncelle. Bir kartta farklı oran varsa kart ayarından "elle" seç.</div>
+            <div class="note" style="margin-top:var(--s3)">Her ekstrenin faizi, <b>kesim tarihinde</b> geçerli dönemin kademesinden ve o ekstrenin <b>dönem borcuna</b> göre seçilir (döviz hesabında kartın TL + döviz ekstre toplamına göre), üstüne KKDF %15 + BSMV %15 (×1,30) eklenir. Dönem borcu son ödeme gününe kadar tamamen ödenmezse faiz kesimi izleyen günden itibaren her günün kalan bakiyesine işler; asgarinin ödenmeyen kısmına gecikme oranı uygulanır. TCMB oranları değiştirince "Yeni oran dönemi" ekle, eski ekstrelerin hesabı bozulmaz. Bir kartta farklı oran varsa kart ayarından "elle" seç.</div>
             ${activeCards().map(c => { const L = K.ledger(DB, c.id, K.accountsOf(c)[0], t); if (!L.current) return ""; const ri = K.rateInfo(DB, c, L.current, K.accountsOf(c)[0]); return `<div class="kv-line"><span>${esc(c.name)} <span class="faint" style="font-size:12.5px">${esc(ri.why)}</span></span><span class="num">${K.fmtRate(ri.akt)} → ${K.fmtRate(ri.eff)}</span></div>`; }).join("")}
-            <div class="btnrow"><button class="btn" data-act="saveRates2">Kaydet</button><button class="btn ghost" data-act="resetTiers">TCMB varsayılanı</button></div>
+            <div class="btnrow"><button class="btn" data-act="saveRates2">Kaydet</button><button class="btn ghost" data-act="addTierSet">+ Yeni oran dönemi</button><button class="btn ghost" data-act="resetTiers">TCMB varsayılanı</button></div>
           </div>
         </div>
       </div>

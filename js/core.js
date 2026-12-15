@@ -19,8 +19,14 @@
   const MONTHS_SHORT = ["Oca", "Şub", "Mar", "Nis", "May", "Haz", "Tem", "Ağu", "Eyl", "Eki", "Kas", "Ara"];
   const DEFAULT_CATS = ["Yeme-İçme", "Market", "Ulaşım", "Konaklama", "Alışveriş", "Eğlence", "Kişisel", "Sağlık", "Faturalar", "Hediye", "Diğer"];
   const EPS = 0.005;
-  /* TCMB, 1 Eylül 2026: dönem borcu 30 bin altı / 30–180 bin / 180 bin üstü */
-  const DEFAULT_TIERS = [{ max: 30000, akt: 3.25, gec: 3.55 }, { max: 180000, akt: 3.75, gec: 4.05 }, { max: null, akt: 4.25, gec: 4.55 }];
+  /* TCMB azami kart faizi (aylık %), dönem borcu 30 bin altı / 30–180 bin / 180 bin üstü.
+     Her dönem "from" tarihinden itibaren kesilen ekstrelere uygulanır (from: null = en baştan). */
+  const OLD_TIERS = [{ max: 30000, akt: 3.25, gec: 3.55 }, { max: 180000, akt: 3.75, gec: 4.05 }, { max: null, akt: 4.25, gec: 4.55 }];
+  const DEFAULT_TIER_SETS = [
+    { from: null, tiers: OLD_TIERS },                                                                                          // 1 Eylül 2026
+    { from: "2026-12-01", tiers: [{ max: 30000, akt: 3.08, gec: 3.38 }, { max: 180000, akt: 3.58, gec: 3.88 }, { max: null, akt: 4.08, gec: 4.38 }] }
+  ];
+  const copySets = sets => sets.map(s => ({ from: s.from || null, tiers: s.tiers.map(x => Object.assign({}, x)) }));
 
   /* ---------------- veri ---------------- */
   function seed() {
@@ -38,8 +44,8 @@
         aktRate: 3.5,
         gecRate: 3.8,
         taxMult: 1.30,     // KKDF %15 + BSMV %15
-        // TCMB azami faiz kademeleri (bireysel kart, dönem borcuna göre, aylık %)
-        rateTiers: DEFAULT_TIERS.map(x => Object.assign({}, x)),
+        // TCMB azami faiz kademeleri (bireysel kart, dönem borcuna göre, aylık %), geçerlilik tarihli dönemler
+        tierSets: copySets(DEFAULT_TIER_SETS),
         myName: "Ben"
       },
       shared: { people: [], trips: [], categories: DEFAULT_CATS.slice(), entries: [], settlements: [] },
@@ -57,9 +63,16 @@
     if (!DB || typeof DB !== "object") return s;
     for (const k of ["cards", "groups", "statements", "payments", "installments"]) if (!Array.isArray(DB[k])) DB[k] = [];
     if (!DB.rates || typeof DB.rates !== "object") DB.rates = {};
+    const rawSets = DB.settings && DB.settings.tierSets, rawTiers = DB.settings && DB.settings.rateTiers;
     DB.settings = Object.assign({}, s.settings, DB.settings || {});
+    /* eski tek kademe tablosu (rateTiers) → tarihli dönemler. Eski TCMB varsayılanı duruyorsa 1 Aralık 2026 dönemi de eklenir. */
+    if (Array.isArray(rawSets) && rawSets.length) DB.settings.tierSets = rawSets;
+    else if (Array.isArray(rawTiers) && rawTiers.length) {
+      DB.settings.tierSets = [{ from: null, tiers: rawTiers }];
+      if (JSON.stringify(rawTiers.map(x => [x.max, x.akt, x.gec])) === JSON.stringify(OLD_TIERS.map(x => [x.max, x.akt, x.gec]))) DB.settings.tierSets.push(copySets(DEFAULT_TIER_SETS)[1]);
+    }
+    delete DB.settings.rateTiers;
     DB.settings.minRule = Object.assign({}, s.settings.minRule, (DB.settings && DB.settings.minRule) || {});
-    if (!Array.isArray(DB.settings.rateTiers) || !DB.settings.rateTiers.length) DB.settings.rateTiers = DEFAULT_TIERS.map(x => Object.assign({}, x));
     DB.shared = Object.assign({}, s.shared, DB.shared || {});
     for (const k of ["people", "trips", "entries", "settlements"]) if (!Array.isArray(DB.shared[k])) DB.shared[k] = [];
     if (!Array.isArray(DB.shared.categories) || !DB.shared.categories.length) DB.shared.categories = DEFAULT_CATS.slice();
@@ -254,13 +267,21 @@
   /* ---------------- faiz tahmini ---------------- */
   /* güncel ekstre son ödemeyi geçtiyse bir sonraki ekstreye yansıyacak aylık faiz (vergiler dahil) */
   /* dönem borcuna (TL karşılığı) göre TCMB kademesi */
-  function tierFor(DB, amountTL) {
-    const T = (DB.settings.rateTiers && DB.settings.rateTiers.length ? DB.settings.rateTiers : DEFAULT_TIERS);
+  /* "at" tarihinde geçerli kademe dönemi (verilmezse bugün) */
+  function tierSetAt(DB, at) {
+    const S = DB.settings.tierSets && DB.settings.tierSets.length ? DB.settings.tierSets : DEFAULT_TIER_SETS;
+    const d = startOfDay(at || new Date());
+    let best = S[0];
+    S.forEach(x => { if (!x.from || parseISO(x.from) <= d) { if (!best.from || (x.from && x.from >= best.from)) best = x; } });
+    return best;
+  }
+  function tierFor(DB, amountTL, at) {
+    const set = tierSetAt(DB, at), T = set.tiers;
     for (let i = 0; i < T.length; i++) {
       const tr = T[i];
-      if (tr.max == null || (i === 0 ? amountTL < tr.max : amountTL <= tr.max)) return { tier: tr, idx: i, tiers: T };
+      if (tr.max == null || (i === 0 ? amountTL < tr.max : amountTL <= tr.max)) return { tier: tr, idx: i, tiers: T, set };
     }
-    return { tier: T[T.length - 1], idx: T.length - 1, tiers: T };
+    return { tier: T[T.length - 1], idx: T.length - 1, tiers: T, set };
   }
   function tierLabel(T, idx) {
     const lo = idx > 0 ? T[idx - 1].max : null, hi = T[idx].max;
@@ -269,8 +290,10 @@
     return "dönem borcu " + fmtPlain(lo) + "–" + fmtPlain(hi) + " ₺";
   }
   /* bir ekstrenin faiz oranı: kart "elle" ise kartın oranı, değilse dönem borcuna göre kademe.
+     Kademe tabanı: TL hesabında o ekstrenin TL dönem borcu; döviz hesabında kartın TL + döviz (TL karşılığı) ekstre toplamı.
+     Kademe dönemi ekstrenin kesim tarihine göre (row yoksa "at", o da yoksa bugün).
      amountTL verilmezse row'dan hesaplanır. eff = vergiler dahil aylık %. */
-  function rateInfo(DB, card, row, ccy, amountTL) {
+  function rateInfo(DB, card, row, ccy, amountTL, at) {
     const tax = DB.settings.taxMult || 1.3;
     if (card && card.rateMode === "manual" && typeof card.aktRate === "number") {
       const akt = card.aktRate, gec = typeof card.gecRate === "number" ? card.gecRate : round2(akt + 0.3);
@@ -278,11 +301,11 @@
     }
     let base = amountTL, parts = null;
     if (base == null) {
-      // banka: kademe, kartın o ayki TL + döviz ekstrelerinin TOPLAMINA göre seçilir; tüm hesaplara aynı oran
-      if (card && row) { const T = cardStmtTL(DB, card, row.month); base = T.total; parts = T.parts; }
+      if (card && row && ccy && ccy !== "TRY") { const T = cardStmtTL(DB, card, row.month); base = T.total; parts = T.parts; }
+      else if (row) base = row.amount;
       else base = 0;
     }
-    const { tier, idx, tiers } = tierFor(DB, base || 0);
+    const { tier, idx, tiers } = tierFor(DB, base || 0, row ? row.cut : at);
     const multi = parts && parts.length > 1;
     return { akt: tier.akt, gec: tier.gec, eff: tier.akt * tax, effGec: tier.gec * tax, tax, auto: true, tierIdx: idx, base: round2(base || 0), parts,
       yearly: round2(tier.akt * 12),
@@ -309,48 +332,45 @@
     return round2(((gap * ri.gec) + (row.rem - gap) * ri.akt) / 100 * ri.tax);
   }
 
-  /* gün gün işleyen faiz (Akbank sözleşmesi: "dönem borcunun bir kısmı ödenirse kalan bakiyeye hesap kesim
-     tarihinden itibaren akdi faiz"). Son ödeme tarihinde ödenmeyen kısım kesim→son ödeme arası için,
-     son ödemeden sonra da ödemelerle azalan bakiye üzerinden bir sonraki kesime kadar faiz işler (aylık oran / 30).
-     Asgarinin ödenmeyen kısmına gecikme faizi. Faiz bir sonraki ekstreye gelir.
-     Dönüş: sofar = bugüne kadar, full = kesime kadar (başka ödeme yapılmazsa), lateDays, nextCut. */
-  function accrual(DB, card, L, idx, today) {
+  /* gün gün işleyen faiz. Dönem borcu son ödeme gününe kadar TAMAMEN ödenirse faiz yok. Ödenmezse faiz, hesap
+     kesimini izleyen günden bir sonraki kesime kadar her günün ödenmemiş bakiyesine işler (aylık oran / 30, vergili);
+     o gün yapılan ödeme o günün bakiyesini düşürür. Son ödeme gününden sonra asgarinin ödenmeyen kısmına gecikme
+     oranı uygulanır. Faiz bir sonraki ekstreye gelir.
+     Son ödeme günü henüz gelmediyse (provisional) hesap "tamamı ödenmezse" varsayımıyla yapılır: tamamı ödenirse silinir.
+     opts.extra: [{ d: Date, a }] — simülasyon için varsayımsal ödemeler.
+     Dönüş: sofar = bugüne kadar, full = sonraki kesime kadar (başka ödeme yapılmazsa), lateDays, nextCut. */
+  function accrual(DB, card, L, idx, today, opts) {
     const t = startOfDay(today || new Date());
     const r = L.rows[idx];
-    const none = { sofar: 0, full: 0, lateDays: 0, nextCut: null, unpaidAtDue: 0 };
-    if (!r || !r.isCut || t <= r.due) return none;
+    const none = { sofar: 0, full: 0, lateDays: 0, nextCut: null, unpaidAtDue: 0, provisional: false };
+    if (!r || !r.isCut) return none;
     const nextCut = idx + 1 < L.rows.length ? L.rows[idx + 1].cut : cutDateOf({ month: ymAdd(r.month, 1) }, card);
     const ri = rateInfo(DB, card, r, L.ccy);
-    const sign = p => ({ convIn: 1 })[p.kind] || -1;
-    // son ödeme gününe kadarki hareketler
-    let B = r.amount - r.restruct, gap = r.minPay - r.restruct;
-    const ev = [];
-    r.payments.forEach(p => {
-      const d = parseISO(p.d);
-      if (d <= r.due) { B += sign(p) * (+p.a || 0); if ((p.kind || "pay") === "pay") gap -= (+p.a || 0); }
-      else ev.push({ d, p });
-    });
-    gap = Math.max(0, Math.min(gap, B));
+    const mv = r.payments.map(p => ({ d: parseISO(p.d), a: +p.a || 0, k: p.kind || "pay" }))
+      .concat(((opts && opts.extra) || []).map(x => ({ d: startOfDay(x.d), a: +x.a || 0, k: "pay" })))
+      .sort((a, b) => a.d - b.d);
+    const sign = m => m.k === "convIn" ? 1 : -1;
+    // son ödeme gününe kadarki hareketlerle kalan: 0 ise faiz yok
+    let B = r.amount - r.restruct;
+    mv.forEach(m => { if (m.d <= r.due) B += sign(m) * m.a; });
     if (B <= EPS) return Object.assign({}, none, { nextCut });
-    const unpaidAtDue = round2(B);
-    const day = (bal, g, n) => n > 0 && bal > EPS ? (Math.min(g, bal) * ri.gec + (bal - Math.min(g, bal)) * ri.akt) / 100 / 30 * n * ri.tax : 0;
-    const run = until => {
-      // kesim → son ödeme: son ödemede kalan tutar üzerinden akdi faiz
-      let sum = (B * ri.akt) / 100 / 30 * Math.max(0, dayDiff(r.cut, r.due)) * ri.tax;
-      let bal = B, g = gap, from = r.due;
-      ev.slice().sort((a, b) => a.d - b.d).forEach(({ d, p }) => {
-        if (d > until) return;
-        sum += day(bal, g, dayDiff(from, d));
-        bal += sign(p) * (+p.a || 0); if ((p.kind || "pay") === "pay") g = Math.max(0, g - (+p.a || 0));
-        bal = Math.max(0, bal); from = d;
-      });
-      if (until > from) sum += day(bal, g, dayDiff(from, until));
-      return round2(sum);
-    };
-    const lastPay = ev.length ? ev.reduce((a, e) => e.d > a ? e.d : a, r.due) : r.due;
-    const endBal = r.rem;
-    return { sofar: run(t < nextCut ? t : nextCut), full: run(nextCut), nextCut, unpaidAtDue, gapAtDue: round2(gap), ri,
-      lateDays: dayDiff(r.due, endBal <= EPS ? lastPay : (t < nextCut ? t : nextCut)), closedLate: endBal <= EPS };
+    let bal = r.amount - r.restruct, gap = r.minPay - r.restruct, i = 0;
+    const take = until => { while (i < mv.length && mv[i].d <= until) { const m = mv[i++]; bal += sign(m) * m.a; if (m.k === "pay") gap -= m.a; } };
+    take(r.cut);
+    let sum = 0, sofar = 0, gapAtDue = 0;
+    for (let d = new Date(r.cut.getFullYear(), r.cut.getMonth(), r.cut.getDate() + 1); d <= nextCut; d = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1)) {
+      take(d);
+      const b = Math.max(0, bal), g = d > r.due ? Math.min(Math.max(0, gap), b) : 0;
+      if (+d === +r.due) gapAtDue = Math.min(Math.max(0, gap), b);
+      const v = ((b - g) * ri.akt + g * ri.gec) / 100 / 30 * ri.tax;
+      sum += v; if (d <= t) sofar += v;
+    }
+    const after = mv.filter(m => m.d > r.due);
+    const lastPay = after.length ? after[after.length - 1].d : r.due;
+    const closed = bal <= EPS;
+    const until = t < nextCut ? t : nextCut;
+    return { sofar: round2(sofar), full: round2(sum), nextCut, unpaidAtDue: round2(B), gapAtDue: round2(gapAtDue), ri, provisional: t <= r.due,
+      lateDays: Math.max(0, dayDiff(r.due, closed ? lastPay : until)), closedLate: closed };
   }
 
   /* faiz sayacı: bir yılda ekstrelere giren faiz (TL). Ekstreye bankanın yazdığı faiz girildiyse o,
@@ -358,12 +378,12 @@
   function interestReport(DB, year, today) {
     const t = startOfDay(today || new Date());
     const perRow = {}, byCard = {};
-    let bank = 0, est = 0, inst = 0, accruing = 0;
+    let bank = 0, est = 0, inst = 0, accruing = 0, accruingSoft = 0;
     const bc = c => byCard[c.id] || (byCard[c.id] = { card: c, bank: 0, est: 0, inst: 0, accruing: 0 });
     DB.cards.forEach(c => accountsOf(c).forEach(ccy => {
       const L = ledger(DB, c.id, ccy, t);
       L.rows.forEach((r, i) => {
-        if (r.current) { const A = accrual(DB, c, L, i, t); if (A.sofar > EPS) { const v = toTL(DB, A.sofar, ccy, r.month) || 0; accruing += v; bc(c).accruing += v; } }
+        if (r.current) { const A = accrual(DB, c, L, i, t); if (A.sofar > EPS) { const v = toTL(DB, A.sofar, ccy, r.month) || 0; accruing += v; bc(c).accruing += v; if (A.provisional) accruingSoft += v; } }
         if (!r.isCut) return;
         const prev = i > 0 ? L.rows[i - 1] : null;
         const e = prev && prev.isCut ? accrual(DB, c, L, i - 1, t).full : 0;
@@ -389,7 +409,7 @@
       }
     });
     const list = Object.values(byCard).map(o => ({ card: o.card, bank: round2(o.bank), est: round2(o.est), inst: round2(o.inst), accruing: round2(o.accruing), total: round2(o.bank + o.est + o.inst) })).filter(o => o.total > EPS || o.accruing > EPS);
-    return { year, bank: round2(bank), est: round2(est), inst: round2(inst), accruing: round2(accruing), total: round2(bank + est + inst), byCard: list, perRow };
+    return { year, bank: round2(bank), est: round2(est), inst: round2(inst), accruing: round2(accruing), accruingSoft: round2(accruingSoft), total: round2(bank + est + inst), byCard: list, perRow };
   }
 
   /* eşit taksitli (anüite) ödeme: anapara, aylık oran (ondalık), taksit sayısı */
@@ -669,9 +689,12 @@
   }
 
   /* ---------------- borç bitiş simülasyonu ----------------
-     Her ay "monthly" TL borca ayrılır. Ay 0 = şu anki (kesilmiş) ekstreler. Sonraki aylarda:
-     ekstre = devreden + faiz (kademeye göre, vergili) + bilinen yeni yük (dönem içi, taksit, bekleyen).
-     Önce tüm asgariler, artan para en yüksek faizliden (avalanche). Dövizler bugünkü kurla TL'ye çevrilir.
+     Her ay "monthly" TL borca ayrılır ve son ödeme gününde ödenmiş sayılır. Ay 0 = şu anki (kesilmiş) ekstreler.
+     Faiz accrual ile aynı kural: ekstre son ödemeye kadar tamamen ödenmezse kesimi izleyen günden sonraki kesime kadar
+     her günün kalan bakiyesine işler (kesim → son ödeme arası tüm dönem borcu, sonra kalan), asgari eksiğine gecikme oranı.
+     Ay 0'da gerçek ödemeler + o ayki varsayımsal ödeme kullanılır. Faiz sonraki ekstreye gelir; faize faiz işlemez.
+     Sonraki ekstre = devreden + faiz + bilinen yeni yük (dönem içi, taksit, bekleyen). Dövizler bugünkü kurla TL'ye çevrilir.
+     Önce tüm asgariler, artan para stratejiye göre.
      opts.minOnly: sadece asgari ödenirse (kıyas için).
      opts.strategy: "avalanche" (varsayılan, artan para en yüksek faizliye) | "snowball" (artan para en küçük bakiyeye). */
   function simulatePayoff(DB, monthly, today, opts) {
@@ -698,33 +721,30 @@
       const lastK = Math.max(0, ...Object.keys(charges).map(Number));
       const bal = cur ? round2(cur.rem * fx) : 0;
       if (bal <= EPS && lastK === 0) return;
-      acc.push({ card: c, ccy, base, charges, lastK, mr: minRateInfo(DB, c).rate,
+      acc.push({ card: c, ccy, base, charges, lastK, mr: minRateInfo(DB, c).rate, L, idx: cur ? L.rows.indexOf(cur) : -1, fx,
         bal, stmt: cur ? round2(cur.amount * fx) : 0, minGap: cur ? round2(Math.min(cur.minGap, cur.rem) * fx) : 0,
-        paidOff: bal <= EPS ? 0 : null, interestSum: 0, int: 0 });
+        paidOff: bal <= EPS ? 0 : null, interestSum: 0, int: 0, pendInt: 0 });
     }));
     if (!acc.length) return { months: [], accounts: [], totalInterest: 0, totalPaid: 0, endK: 0, done: true, shortMonths: 0 };
     const mainBase = acc.map(a => a.base).sort((a, b) => acc.filter(x => x.base === b).length - acc.filter(x => x.base === a).length)[0];
     const lastCharge = Math.max(...acc.map(a => a.lastK));
+    /* kademe tabanı (rateInfo ile aynı): TL hesabında kendi ekstresi, döviz hesabında kartın tüm ekstreleri */
+    const tierBase = a => a.ccy === "TRY" ? a.stmt : acc.filter(x => x.card.id === a.card.id).reduce((s2, x) => s2 + x.stmt, 0);
+    const monthDates = (a, k) => { const m = ymAdd(a.base, k); return { cut: cutDateOf({ month: m }, a.card), due: dueDateOf({ month: m }, a.card), next: cutDateOf({ month: ymAdd(m, 1) }, a.card) }; };
+    const riOf = (a, k) => rateInfo(DB, a.card, null, "TRY", tierBase(a), monthDates(a, k).cut);
     const months = [];
     let totalInterest = 0, totalPaid = 0, endK = null, shortMonths = 0;
     for (let k = 0; k <= maxM; k++) {
       let interestK = 0;
-      const cardTot = {};   // kademe: kartın tüm hesaplarının (önceki ay) ekstre toplamı
-      acc.forEach(a => { cardTot[a.card.id] = (cardTot[a.card.id] || 0) + a.stmt; });
       if (k > 0) acc.forEach(a => {
-        // önceki aydan kalan → faiz → yeni ekstre
-        const ri = rateInfo(DB, a.card, null, "TRY", cardTot[a.card.id]);
-        // faize faiz işlemez: ödenmemiş faiz (a.int) faiz tabanına girmez
-        const base = Math.max(0, a.bal - a.int);
-        const gap = Math.min(a.minGap, base);
-        const intr = base > EPS ? round2((gap * ri.gec + (base - gap) * ri.akt) / 100 * ri.tax) : 0;
+        // önceki dönemin faizi + devreden + yeni yük → yeni ekstre
+        const intr = a.pendInt; a.pendInt = 0;
         a.interestSum += intr; interestK += intr; a.int = round2(a.int + intr);
         a.stmt = round2(a.bal + intr + (a.charges[k] || 0));
         a.bal = a.stmt;
         a.minGap = round2(a.stmt * a.mr);
       });
-      const cardTotNow = {};
-      acc.forEach(a => { cardTotNow[a.card.id] = (cardTotNow[a.card.id] || 0) + a.stmt; });
+      acc.forEach(a => { a.bal0 = a.bal; a.int0 = a.int; });
       let bud = opts.minOnly ? Infinity : monthly + ((opts.extra && opts.extra[k]) || 0);
       let pay = 0, minNeed = 0;
       const paid = new Map();
@@ -736,7 +756,7 @@
         bud -= use; pay += use; paid.set(a, (paid.get(a) || 0) + use);
       });
       // 2) artan para: çığda en pahalıdan, kartopunda en küçük bakiyeden
-      const effOf = a => rateInfo(DB, a.card, null, "TRY", cardTotNow[a.card.id]).eff;
+      const effOf = a => riOf(a, k).eff;
       const byRate = (a, b) => (effOf(b) - effOf(a)) || (b.mr - a.mr) || (a.bal - b.bal);
       const order = opts.strategy === "snowball" ? (a, b) => (a.bal - b.bal) || byRate(a, b) : byRate;
       if (!opts.minOnly) acc.filter(a => a.bal > EPS)
@@ -750,11 +770,26 @@
       totalInterest += interestK; totalPaid += pay;
       // sadece-asgari senaryosunda bakiye geometrik azalır; 1 ₺ altı "bitti" sayılır
       if (opts.minOnly) acc.forEach(a => { if (a.bal < 1 && k >= a.lastK) a.bal = 0; });
-      acc.forEach(a => { if (a.bal <= EPS && k >= a.lastK) { if (a.paidOff == null) a.paidOff = k; } else a.paidOff = null; });
+      // bu dönemin faizi (sonraki ekstreye gelir)
+      acc.forEach(a => {
+        if (k === 0 && a.idx >= 0) {
+          const r = a.L.rows[a.idx], amt = (paid.get(a) || 0) / a.fx;
+          const extra = amt > EPS ? [{ d: t <= r.due ? r.due : t, a: amt }] : [];
+          a.pendInt = round2(accrual(DB, a.card, a.L, a.idx, t, { extra }).full * a.fx);
+          return;
+        }
+        if (a.bal <= EPS) { a.pendInt = 0; return; }   // son ödemede tamamı ödendi → faiz yok
+        const D = monthDates(a, k), ri = riOf(a, k);
+        const b0 = Math.max(0, a.bal0 - a.int0), b1 = Math.max(0, a.bal - a.int);   // faize faiz işlemez
+        const dCD = Math.max(1, dayDiff(D.cut, D.due)), dDN = Math.max(0, dayDiff(D.due, D.next));
+        const g = Math.min(Math.max(0, a.minGap), b1);
+        a.pendInt = round2(((b0 * (dCD - 1) + b1 * (dDN + 1)) * ri.akt + g * dDN * (ri.gec - ri.akt)) / 100 / 30 * ri.tax);
+      });
+      acc.forEach(a => { if (a.bal <= EPS && a.pendInt <= EPS && k >= a.lastK) { if (a.paidOff == null) a.paidOff = k; } else a.paidOff = null; });
       const debtEnd = round2(acc.reduce((s2, a) => s2 + a.bal, 0));
       months.push({ k, month: ymAdd(mainBase, k), pay: round2(pay), interest: round2(interestK), minNeed: round2(minNeed), debtEnd, short,
         per: acc.map(a => ({ card: a.card, ccy: a.ccy, paid: round2(paid.get(a) || 0), bal: a.bal })) });
-      if (debtEnd <= EPS && k >= lastCharge) { endK = k; break; }
+      if (debtEnd <= EPS && k >= lastCharge && acc.every(a => a.pendInt <= EPS)) { endK = k; break; }
     }
     return {
       months, endK, done: endK != null, endMonth: endK != null ? ymAdd(mainBase, endK) : null,
@@ -848,7 +883,7 @@
     CCYS, CCY_SYM, CCY_NAME, MONTHS, MONTHS_SHORT, DEFAULT_CATS, EPS,
     seed, normalize, uid, round2, pad, isoDate, parseISO, ymOf, ymAdd, ymDiff, clampDate, dayDiff, startOfDay, monthLabel, calc,
     cardById, groupById, effectiveLimit, minRateInfo, cutDateOf, dueDateOf, nextCutDate, ledger, accountsOf,
-    rateFor, toTL, carryCost, accrual, summary, limitUsage, monthlyTotals, instFor, instSum, instDone, installmentLoad, forecast, spendTimeline, simulatePayoff, minMonthlyNeeded, interestReport, cardStmtTL, rateInfo, tierFor, fmtRate, annuity, annuityLeft, nextPeriodMonth, pendingLoad, cardPending, planPayments,
+    rateFor, toTL, carryCost, accrual, tierSetAt, DEFAULT_TIER_SETS, summary, limitUsage, monthlyTotals, instFor, instSum, instDone, installmentLoad, forecast, spendTimeline, simulatePayoff, minMonthlyNeeded, interestReport, cardStmtTL, rateInfo, tierFor, fmtRate, annuity, annuityLeft, nextPeriodMonth, pendingLoad, cardPending, planPayments,
     myShare, entryImpact, sharedBalance, sharedSummary, fmt, fmtPlain, fmtMulti, fmtDate
   };
   if (typeof module !== "undefined" && module.exports) module.exports = API;
