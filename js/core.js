@@ -569,16 +569,24 @@
     const nowYM = ymOf(t), back = opts.back || 12, fwd = opts.fwd || 12;
     const lo = ymAdd(nowYM, -(back - 1)), hi = ymAdd(nowYM, fwd);
     const acc = {};
-    const slot = m => acc[m] || (acc[m] = { month: m, cut: 0, period: 0, future: 0, initial: false, missingRate: false });
-    DB.cards.forEach(c => accountsOf(c).forEach(ccy => {
-      ledger(DB, c.id, ccy, t).rows.forEach((r, i) => {
-        if (!r.isCut || r.month < lo || r.month > hi) return;
-        const s = slot(r.month);
-        const v = toTL(DB, Math.max(0, r.fresh), ccy, r.month);
-        if (v == null) { if (r.fresh > EPS) s.missingRate = true; } else s.cut += v;
-        if (i === 0 && r.fresh > EPS) s.initial = true;   // hesabın ilk ekstresi: öncesi olmadığı için eski borç da içinde
+    const slot = m => acc[m] || (acc[m] = { month: m, cut: 0, interest: 0, period: 0, future: 0, initial: false, missingRate: false });
+    const perRow = interestReport(DB, t.getFullYear(), t).perRow;   // ekstreye giren faiz: bankanın yazdığı, yoksa tahmin
+    DB.cards.forEach(c => {
+      // kartın uygulamadaki ilk ekstre ayı: o ayın "yeni harcaması" öncesi bilinmediği için eski borcu da içerir.
+      // Sonradan açılan bir döviz hesabının ilk ekstresi bu sayılmaz.
+      const first = DB.statements.filter(s => s.cardId === c.id).reduce((a, s) => !a || s.month < a ? s.month : a, null);
+      accountsOf(c).forEach(ccy => {
+        ledger(DB, c.id, ccy, t).rows.forEach((r, i) => {
+          if (!r.isCut || r.month < lo || r.month > hi) return;
+          const s = slot(r.month);
+          const fresh = Math.max(0, r.fresh), pr = perRow[r.id];
+          const fz = Math.min(fresh, pr ? (pr.bank != null ? pr.bank : pr.est) || 0 : 0);
+          const v = toTL(DB, fresh - fz, ccy, r.month), vz = toTL(DB, fz, ccy, r.month);
+          if (v == null) { if (r.fresh > EPS) s.missingRate = true; } else { s.cut += v; s.interest += vz; }
+          if (i === 0 && r.month === first && r.fresh > EPS) s.initial = true;
+        });
       });
-    }));
+    });
     forecast(DB, fwd + 1, t).forEach(fm => {
       if (fm.month < lo || fm.month > hi) return;
       const s = slot(fm.month);
@@ -589,13 +597,13 @@
         if (fm.month === nextPeriodMonth(i.card, t)) s.period += v; else s.future += v;
       });
     });
-    const filled = Object.values(acc).filter(s => s.cut + s.period + s.future > EPS).map(s => s.month).sort();
+    const filled = Object.values(acc).filter(s => s.cut + s.interest + s.period + s.future > EPS).map(s => s.month).sort();
     if (!filled.length) return [];
     const out = [];
     for (let m = filled[0]; m <= filled[filled.length - 1]; m = ymAdd(m, 1)) {
-      const s = acc[m] || { month: m, cut: 0, period: 0, future: 0, initial: false, missingRate: false };
-      s.cut = round2(s.cut); s.period = round2(s.period); s.future = round2(s.future);
-      s.total = round2(s.cut + s.period + s.future);
+      const s = acc[m] || { month: m, cut: 0, interest: 0, period: 0, future: 0, initial: false, missingRate: false };
+      s.cut = round2(s.cut); s.interest = round2(s.interest); s.period = round2(s.period); s.future = round2(s.future);
+      s.total = round2(s.cut + s.interest + s.period + s.future);
       out.push(s);
     }
     return out;

@@ -133,8 +133,12 @@
     const ccyChips = (debtCcys.length === 0 ? "<span>Borç yok 🎉</span>" : debtCcys.length === 1 && debtCcys[0] === "TRY" ? "" : debtCcys.map(c => `<span>${K.fmt(S.debt[c], c)}</span>`).join(""))
       + K.CCYS.filter(c => S.credit[c] > K.EPS).map(c => `<span style="background:rgba(255,255,255,.28)">+${K.fmt(S.credit[c], c)} alacak</span>`).join("");
 
+    /* kartın başka hesabında daha yeni ekstre varken eski ayda kapanmış hesap "güncel" sayılmaz (ör. Kasım'da kapanan EUR, Aralık'ta EUR ekstresi yok) */
+    const latestM = {};
+    S.items.forEach(i => { if (!latestM[i.card.id] || i.row.month > latestM[i.card.id]) latestM[i.card.id] = i.row.month; });
+    const curItems = S.items.filter(i => !(i.row.rem <= K.EPS && i.row.month < latestM[i.card.id]));
     const open = S.items.filter(i => i.row.rem > K.EPS);
-    const closed = S.items.filter(i => i.row.rem <= K.EPS);
+    const closed = curItems.filter(i => i.row.rem <= K.EPS);
 
     /* gelecek aylar */
     const srcChip = { estimate: '<span class="chip soon">dönem içi</span>', inst: '<span class="chip carry">taksit</span>', statement: '<span class="chip future">girildi</span>', pending: '<span class="chip soon" style="background:var(--warn-soft);color:var(--warn)">bekleyen</span>', interest: '<span class="chip late">faiz</span>' };
@@ -158,17 +162,18 @@
     const pctH = v => `calc((100% - 74px) * ${(v / maxT).toFixed(4)})`;
     const bars = TL.map(x => {
       const tip = [K.monthLabel(x.month) + ": " + K.fmt(x.total)];
-      if (x.cut > K.EPS && (x.period + x.future) > K.EPS) tip.push("kesildi " + K.fmt(x.cut));
+      if (x.cut > K.EPS && (x.interest + x.period + x.future) > K.EPS) tip.push("harcama " + K.fmt(x.cut));
+      if (x.interest > K.EPS) tip.push("faiz " + K.fmt(x.interest));
       if (x.period > K.EPS && (x.cut + x.future) > K.EPS) tip.push("bu dönem " + K.fmt(x.period));
       if (x.future > K.EPS && (x.cut + x.period) > K.EPS) tip.push("gelecek " + K.fmt(x.future));
       if (x.initial) tip.push("ilk ekstre · önceki borç dahil");
       if (x.missingRate) tip.push("bazı dövizli tutarlar kur olmadığı için eklenmedi");
       return `<div class="b ${sepAt && sepAt.month === x.month && hasCut ? "sep" : ""}" title="${tip.join(" · ")}"><div class="bcol"><em>${x.total > 0 ? K.fmt(x.total) : ""}</em>
-        <div class="bstack" style="height:${x.total > 0 ? pctH(x.total) : "2px"}">${x.future > K.EPS ? `<i class="t3" style="flex:${x.future}"></i>` : ""}${x.period > K.EPS ? `<i class="t2" style="flex:${x.period}"></i>` : ""}${x.cut > K.EPS ? `<i class="t1" style="flex:${x.cut}"></i>` : ""}</div></div>
+        <div class="bstack" style="height:${x.total > 0 ? pctH(x.total) : "2px"}">${x.future > K.EPS ? `<i class="t3" style="flex:${x.future}"></i>` : ""}${x.period > K.EPS ? `<i class="t2" style="flex:${x.period}"></i>` : ""}${x.interest > K.EPS ? `<i class="t4" style="flex:${x.interest}"></i>` : ""}${x.cut > K.EPS ? `<i class="t1" style="flex:${x.cut}"></i>` : ""}</div></div>
         <span>${K.MONTHS_SHORT[+x.month.slice(5) - 1]}${x.initial ? "*" : ""}${x.month.slice(5) === "01" || x === TL[0] ? `<small>${x.month.slice(2, 4)}</small>` : ""}</span></div>`;
     }).join("");
     const trendHtml = TL.length ? `<div class="bars">${bars}</div>
-      <div class="lim-legend" style="margin-top:var(--s3)">${hasCut ? '<span><i class="t1"></i>kesildi</span>' : ""}${TL.some(x => x.period > K.EPS) ? '<span><i class="t2"></i>bu dönem</span>' : ""}${TL.some(x => x.future > K.EPS) ? '<span><i class="t3"></i>gelecek (girilen + taksit)</span>' : ""}</div>
+      <div class="lim-legend" style="margin-top:var(--s3)">${hasCut ? '<span><i class="t1"></i>kesildi</span>' : ""}${TL.some(x => x.interest > K.EPS) ? '<span><i class="t4"></i>faiz (ekstreye giren)</span>' : ""}${TL.some(x => x.period > K.EPS) ? '<span><i class="t2"></i>bu dönem</span>' : ""}${TL.some(x => x.future > K.EPS) ? '<span><i class="t3"></i>gelecek (girilen + taksit)</span>' : ""}</div>
       ${initM.length ? `<div class="faint" style="font-size:12px;margin-top:var(--s2)">* ${initM.map(m => K.monthLabel(m)).join(", ")}: uygulamaya girilen ilk ekstre — önceki aylardan devreden borç da içinde, o yüzden yüksek görünür.</div>` : ""}`
       : `<div class="empty" style="padding:14px 8px">Ekstre ya da dönem içi harcama girince aylara göre burada görünür.</div>`;
 
@@ -248,14 +253,14 @@
           })()}
           <div class="btnrow"><button class="btn sm" data-act="quickPay">${ic("card")} Ödeme yaptım</button><button class="btn sm ghost" data-act="openPlanner">${ic("bulb")} Elimdeki parayı dağıt</button><button class="btn sm ghost" data-act="openPayoff">${ic("flag")} Borç bitiş planı</button></div>
           ${(() => {
-            const tot = S.items.reduce((a, i) => a + (K.toTL(DB, Math.max(0, owedOf(i.row)), i.ccy, nowYM) || 0), 0);
-            const paid = S.items.reduce((a, i) => a + (K.toTL(DB, Math.max(0, Math.min(settledOf(i.row), owedOf(i.row))), i.ccy, nowYM) || 0), 0);
+            const tot = curItems.reduce((a, i) => a + (K.toTL(DB, Math.max(0, owedOf(i.row)), i.ccy, nowYM) || 0), 0);
+            const paid = curItems.reduce((a, i) => a + (K.toTL(DB, Math.max(0, Math.min(settledOf(i.row), owedOf(i.row))), i.ccy, nowYM) || 0), 0);
             if (!(tot > 0)) return "";
             return `<div class="hero-prog"><div class="row"><span>Güncel ekstrelerde ödenen</span><span>${K.fmt(paid, "TRY", { noDec: true })} / ${K.fmt(tot, "TRY", { noDec: true })}</span></div>
               <div class="progress"><i style="width:${Math.min(100, Math.round(100 * paid / tot))}%"></i></div></div>`;
           })()}
         </div>`;
-    const payListHtml = open.length ? open.map(i => payRow(i)).join("") : `<div class="empty">${S.items.length ? "Açık ekstre yok — tüm güncel ekstreler ödendi 🎉" : "Henüz ekstre girilmemiş. Bankandan gelen son ekstrenin <b>dönem borcunu</b> gir; son ödeme tarihi ve asgari otomatik hesaplanır."}<br><button class="btn sm soft" style="margin-top:var(--s3)" data-act="quickStatement">${S.items.length ? "Yeni ekstre gir" : "İlk ekstreyi gir"}</button></div>`;
+    const payListHtml = open.length ? open.map(i => payRow(i)).join("") : `<div class="empty">${curItems.length ? "Açık ekstre yok — tüm güncel ekstreler ödendi 🎉" : "Henüz ekstre girilmemiş. Bankandan gelen son ekstrenin <b>dönem borcunu</b> gir; son ödeme tarihi ve asgari otomatik hesaplanır."}<br><button class="btn sm soft" style="margin-top:var(--s3)" data-act="quickStatement">${curItems.length ? "Yeni ekstre gir" : "İlk ekstreyi gir"}</button></div>`;
     const closedHtml = closed.length ? `<details style="margin-top:var(--s2)"><summary class="faint" style="cursor:pointer;font-size:13px;padding:8px 4px">Bu dönem kapananlar (${closed.length})</summary><div class="list">${closed.map(i => payRow(i, { dim: true })).join("")}</div></details>` : "";
 
     /* ---------- seriler: ay sonu borcu (kesilmiş ekstrelerden kalan), aylık faiz ---------- */

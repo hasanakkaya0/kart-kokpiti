@@ -499,7 +499,8 @@ kbd{display:inline-block;min-width:22px;padding:2px 7px;border:1px solid var(--l
 .bars .bstack i.t1,.lim-legend i.t1{background:var(--accent)}
 .bars .bstack i.t2,.lim-legend i.t2{background:color-mix(in srgb,var(--accent) 45%,transparent)}
 .bars .bstack i.t3,.lim-legend i.t3{background:repeating-linear-gradient(135deg,color-mix(in srgb,var(--accent) 38%,transparent) 0 4px,color-mix(in srgb,var(--accent) 14%,transparent) 4px 8px)}
-.lim-legend i.t1,.lim-legend i.t2,.lim-legend i.t3{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:4px;vertical-align:-1px}
+.bars .bstack i.t4,.lim-legend i.t4{background:var(--bad)}
+.lim-legend i.t1,.lim-legend i.t2,.lim-legend i.t3,.lim-legend i.t4{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:4px;vertical-align:-1px}
 .bars .b.sep{border-left:1.5px dashed var(--line-2);padding-left:5px;margin-left:1px}
 .bars .b span small{display:block;font-size:9px;color:var(--ink-3);text-align:center;line-height:1.1}
 .bars .bstack.clipped{position:relative;border-radius:3px}

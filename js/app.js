@@ -318,10 +318,15 @@
   const rateText = ri => `${K.fmtRate(ri.akt)} + vergiler = <b>${K.fmtRate(ri.eff)}</b>/ay`;
   const chipClass = row => (row.status === "due" && row.daysToDue <= 3) ? "soon" : row.status;
   App.chipClass = chipClass;
+  /* kur satırı: kurun hangi gün çekildiği / girildiği (meta.rateDates[ay]; eski veride lastRateFetch), yoksa hangi ayın kuru olduğu */
   const rateLine = () => {
-    const ym = K.ymOf(App.today());
-    const parts = ["EUR", "USD"].map(c => { const r = K.rateFor(App.DB, ym, c); return r ? K.CCY_SYM[c] + " " + r.toLocaleString("tr-TR", { minimumFractionDigits: 2, maximumFractionDigits: 4 }) : null; }).filter(Boolean);
-    return parts.length ? "Kur: " + parts.join(" · ") : "Kur girilmemiş";
+    const DB = App.DB, ym = K.ymOf(App.today());
+    const parts = ["EUR", "USD"].map(c => { const r = K.rateFor(DB, ym, c); return r ? K.CCY_SYM[c] + " " + r.toLocaleString("tr-TR", { minimumFractionDigits: 2, maximumFractionDigits: 4 }) : null; }).filter(Boolean);
+    if (!parts.length) return "Kur girilmemiş";
+    const key = Object.keys(DB.rates).filter(k => k <= ym && DB.rates[k] && (DB.rates[k].EUR > 0 || DB.rates[k].USD > 0)).sort().pop();
+    const lf = DB.meta.lastRateFetch;
+    const d = key && ((DB.meta.rateDates || {})[key] || (lf && lf.slice(0, 7) === key ? lf : null));
+    return "Kur" + (d ? " (" + K.fmtDate(d) + ")" : key && key !== ym ? " (" + K.monthLabel(key) + ")" : "") + ": " + parts.join(" · ");
   };
 
   /* tek tip çizgi ikonlar: durum dili — gecikmiş (late) · yakın (soon) · tamam (ok) · bilgi (info) */

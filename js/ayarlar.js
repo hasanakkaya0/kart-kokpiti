@@ -117,6 +117,7 @@
         const v = K.calc(e.target.value);
         DB.rates[m] = DB.rates[m] || {};
         if (v > 0) DB.rates[m][c] = Math.round(v * 10000) / 10000; else delete DB.rates[m][c];
+        DB.meta.rateDates = Object.assign({}, DB.meta.rateDates, { [m]: K.isoDate(App.today()) });
         if (!Object.keys(DB.rates[m]).length) delete DB.rates[m];
         App.commit(K.monthLabel(m) + " " + c + " kuru kaydedildi");
       });
@@ -151,6 +152,7 @@
         DB.rates[ym] = DB.rates[ym] || {};
         const filled = [];
         ["EUR", "USD"].forEach(c => { if (!opts.auto || !(DB.rates[ym][c] > 0)) { DB.rates[ym][c] = got[c]; filled.push(K.CCY_SYM[c] + " " + String(got[c]).replace(".", ",")); } });
+        if (filled.length) DB.meta.rateDates = Object.assign({}, DB.meta.rateDates, { [ym]: today });
         App.commit(filled.length ? `${opts.auto ? "Eksik kur otomatik çekildi" : "Kur güncellendi"} (${K.monthLabel(ym)}): ${filled.join(" · ")}` : null);
         return;
       } catch (e) { /* sıradakini dene */ }
