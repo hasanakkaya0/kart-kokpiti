@@ -105,7 +105,7 @@
         parts: [{ v: INT.byMonth[m].bank, cls: "t1" }, { v: INT.byMonth[m].est, cls: "t3" }],
         tip: K.monthLabel(m) + " ekstresi: " + K.fmt(INT.byMonth[m].bank + INT.byMonth[m].est) })))
         + `<div class="lim-legend" style="margin-top:var(--s3)"><span><i class="t1"></i>bankanın yazdığı</span><span><i class="t3"></i>uygulamanın tahmini</span></div>
-           <div class="faint" style="font-size:12px;margin-top:var(--s2)">Ekstreye bankanın yazdığı faizi girdiysen o, girmediysen önceki ekstreden kalan borç için tahmin kullanılır. Ekstre taksitlerinin faiz payı yukarıdaki yıllık toplamda var, grafikte yok.</div>`
+           <div class="faint" style="font-size:12px;margin-top:var(--s2)">Ekstreye bankanın yazdığı faizi girdiysen o, girmediysen önceki ekstreden kalan borç için tahmin kullanılır.${IY.inst > 0.5 ? ` Uygulamada kayıtlı ekstre taksitlendirmelerinin faiz payı (${K.fmt(IY.inst)}) yukarıdaki yıllık toplamda var, grafikte yok.` : ""}</div>`
         : `<div class="empty" style="padding:14px 8px">Bu aylarda ekstrelerine faiz girmemiş. 🎉</div>`}</div></div>`;
 
     /* ödeme geçmişi */
