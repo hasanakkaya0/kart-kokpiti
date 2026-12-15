@@ -15,10 +15,16 @@
     const SN = sharedNetTL();
     const baseYM = (() => { const S0 = K.summary(DB, t); return S0.items.length ? S0.items[0].row.month : K.ymOf(t); })();
     const init = DB.settings.planMonthly > 0 ? DB.settings.planMonthly : (need ? Math.ceil(need / 1000) * 1000 : "");
+    /* bu ay: asgariler zaten ödendiyse varsayılan 0 (aylık tutar gelecek aydan başlar) */
+    const M0 = K.simulatePayoff(DB, 0, t, { minOnly: true }).months[0];
+    const nowMin = M0 ? M0.minNeed : 0;
     App.modal(`
       ${mh("Borç bitiş planı", "Her ay borca ayırabileceğin tutarı yaz: ay ay hangi kartın ne zaman biteceğini ve toplam faizi gösterir. Bilinen dönem içi harcamalar, taksitler ve bekleyenler hesaba katılır.")}
       <label class="lbl">Her ay borca ayırabileceğim (₺)</label>
       <input type="text" id="poAmt" class="big" inputmode="decimal" value="${init}" autofocus>
+      <label class="lbl">Bu ay (${K.MONTHS[t.getMonth()]}) daha ödeyeceğim (₺)</label>
+      <input type="text" id="poNow" inputmode="decimal" value="${nowMin > K.EPS ? init : 0}">
+      <div class="note" style="margin-top:var(--s1)">${nowMin > K.EPS ? `Bu ayın ödenmemiş asgarileri: <b>${K.fmt(nowMin)}</b>.` : "Bu ayın asgarileri ödendi; aylık tutar gelecek aydan başlar. Bu ay ek ödeme yapacaksan yaz."}</div>
       <div class="btnrow" style="margin-top:var(--s2)">
         ${[-5000, -1000, 1000, 5000].map(d => `<button class="btn sm ghost" type="button" data-po="${d}">${d > 0 ? "+" : "−"}${K.fmtPlain(Math.abs(d))}</button>`).join("")}
         ${need ? `<button class="btn sm soft" type="button" id="poNeed">Asgarileri aksatmayan en az: ${K.fmt(need)}</button>` : ""}
@@ -35,6 +41,15 @@
     `, { wide: true });
     App.attachCalc($("#poAmt"));
     App.attachCalc($("#poPlus"));
+    App.attachCalc($("#poNow"));
+    /* ek ödemeler: ortak alacak (seçiliyse) + bu ayın tutarı aylık tutarın yerine */
+    const mkExtra = (m, noShared) => {
+      const x = {};
+      if (!noShared && $("#poShared") && $("#poShared").checked) x[+val("poSharedK")] = SN.total;
+      const now = num("poNow");
+      x[0] = (x[0] || 0) + ((now >= 0 ? now : m) - m);
+      return x;
+    };
     let last = null;
     const runPlus = () => {
       const o = $("#poPlusOut"); if (!o) return;
@@ -42,7 +57,7 @@
       if (!last.R.done) { o.innerHTML = `<span class="faint">Önce borcun bittiği bir aylık tutar gir.</span>`; return; }
       const d = num("poPlus");
       if (!(d > 0)) { o.innerHTML = ""; return; }
-      const P = K.simulatePayoff(DB, last.m + d, t, { extra: last.extra });
+      const P = K.simulatePayoff(DB, last.m + d, t, { extra: mkExtra(last.m + d) });
       const months = last.R.endK - P.endK, saved = K.round2(last.R.totalInterest - P.totalInterest);
       o.innerHTML = months > 0 || saved > K.EPS
         ? `Borç <b>${K.monthLabel(P.endMonth)}</b>'de biter${months > 0 ? ` — <b class="ok">${months} ay erken</b>` : ""}, faiz <b>${K.fmt(P.totalInterest)}</b>${saved > K.EPS ? ` (<b class="ok">${K.fmt(saved)} daha az</b>)` : ""}.`
@@ -52,9 +67,9 @@
       const m = num("poAmt");
       if (!(m >= 0)) { $("#poOut").innerHTML = ""; last = null; runPlus(); return; }
       const shOn = $("#poShared") && $("#poShared").checked;
-      const extra = shOn ? { [+val("poSharedK")]: SN.total } : null;
+      const extra = mkExtra(m);
       const R = K.simulatePayoff(DB, m, t, { extra });
-      const R0 = shOn ? K.simulatePayoff(DB, m, t) : null;
+      const R0 = shOn ? K.simulatePayoff(DB, m, t, { extra: mkExtra(m, true) }) : null;
       const M = K.simulatePayoff(DB, 0, t, { minOnly: true });
       last = { m, extra, R };
       runPlus();
@@ -88,7 +103,7 @@
       if (m > 0 && DB.settings.planMonthly !== m) { DB.settings.planMonthly = m; persist(); App.render(); }
     };
     let tm = null;
-    $("#poAmt").addEventListener("input", () => { clearTimeout(tm); tm = setTimeout(run, 250); });
+    ["poAmt", "poNow"].forEach(i => $("#" + i).addEventListener("input", () => { clearTimeout(tm); tm = setTimeout(run, 250); }));
     $$("[data-po]").forEach(b => b.onclick = () => { const v = Math.max(0, (num("poAmt") || 0) + (+b.dataset.po)); $("#poAmt").value = v; run(); });
     const nb = $("#poNeed"); if (nb) nb.onclick = () => { $("#poAmt").value = need; run(); };
     ["poShared", "poSharedK"].forEach(i => { const e = $("#" + i); if (e) e.addEventListener("change", run); });
