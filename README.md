@@ -32,7 +32,7 @@ login is required, so a visitor can look at the source but can't actually use th
 - **Data checks:** a one-click check in Settings flags missing exchange rates, skipped statements and statements that don't add up with the carried-over balance; Reports compare the bank's charged interest with the app's estimate per statement.
 - **Import / export:** JSON backup and restore, Excel export, import from the original spreadsheet.
 - **Optional cross-device sync:** when configured, signing in mirrors data to a private Firestore project in real time — no setup for a visitor, since login is restricted to the owner's own account.
-- **Keyboard-first:** single-key shortcuts for the common actions, multi-step undo with Ctrl+Z; works on desktop and phone, installable to the home screen (PWA, network-first offline cache); light and dark themes.
+- **Keyboard-first:** single-key shortcuts for the common actions, multi-step undo with Ctrl+Z, a Ctrl+K command palette (type "wings 5000" to open a pre-filled payment), right-click actions and drag-to-reorder on card tiles, drag-and-drop backup restore, and shareable URLs per page and card; works on desktop and phone, installable to the home screen (PWA, network-first offline cache); light and dark themes.
 
 ## Using it
 
@@ -59,6 +59,7 @@ js/raporlar.js      Reports: debt trend, monthly interest, payment history
 js/ayarlar.js       Settings, exchange-rate fetching, shared-limit groups
 js/shared.js        Shared expenses
 js/io.js            import / export (Excel, JSON, legacy data), sample data
+js/palette.js       Ctrl+K command palette
 tests/core.test.js  node tests/core.test.js  -> 167 tests
 eslint.config.mjs   npx --yes eslint js  -> development lint (not needed to run the app)
 ```

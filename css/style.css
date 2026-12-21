@@ -842,3 +842,14 @@ footer a{color:var(--accent);font-weight:600}
 #page-raporlar .bars .b{flex:0 1 110px}
 #page-raporlar .bars .bstack{max-width:52px}
 #page-raporlar .bars .b em{max-width:108px}
+
+/* ---- Faz 4: komut paleti, sağ tık menüsü, dosya bırakma, kart sıralama ---- */
+.cp-list{margin-top:var(--s3);max-height:min(420px,55vh);overflow-y:auto}
+.cp-it.on{background:var(--accent-soft);border-radius:10px}
+.ctx{position:fixed;z-index:120;min-width:210px;background:var(--surface);border:1px solid var(--line-2);border-radius:12px;box-shadow:var(--shadow);padding:var(--s1)}
+.ctx-h{font-size:12px;font-weight:650;color:var(--ink-3);padding:6px 10px 4px}
+.ctx button{display:flex;align-items:center;gap:var(--s2);width:100%;text-align:left;border:0;background:transparent;padding:8px 10px;border-radius:8px;font-size:14px}
+.ctx button:hover,.ctx button:focus-visible{background:var(--surface-2)}
+body.file-drop::after{content:"Yedek dosyasını bırak (.json)";position:fixed;inset:12px;z-index:200;display:grid;place-items:center;border:2px dashed var(--accent);border-radius:20px;background:color-mix(in srgb,var(--surface) 88%,transparent);color:var(--accent);font-size:18px;font-weight:650;pointer-events:none}
+.ccard.dragging{opacity:.45}
+.ccard.drop-before{outline:2px dashed var(--accent);outline-offset:3px}

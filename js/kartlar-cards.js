@@ -85,6 +85,31 @@
       </div>
       </div>
     `;
+    if (act.length > 1 && !matchMedia("(pointer:coarse)").matches) bindCardSort(el);
+  }
+  /* kart kutularını sürükleyerek sıralama (fareyle): bırakılan kartın önüne geçer, "Yeni kart" kutusuna bırakılırsa en sona */
+  function bindCardSort(el) {
+    let dragId = null;
+    const clear = () => $$(".ccard.drop-before", el).forEach(x => x.classList.remove("drop-before"));
+    const move = beforeId => {
+      const DB = App.DB, s = App.snap(), from = DB.cards.findIndex(c => c.id === dragId);
+      if (from < 0) return;
+      const [c] = DB.cards.splice(from, 1);
+      const to = beforeId ? DB.cards.findIndex(x => x.id === beforeId) : DB.cards.length;
+      DB.cards.splice(to < 0 ? DB.cards.length : to, 0, c);
+      App.commit("Kart sırası güncellendi", s);
+    };
+    $$(".kl-cards > .cardgrid:first-child .ccard", el).forEach(t => {
+      const id = t.dataset.card || null;
+      if (id) {
+        t.draggable = true;
+        t.addEventListener("dragstart", e => { dragId = id; t.classList.add("dragging"); e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", id); });
+        t.addEventListener("dragend", () => { dragId = null; t.classList.remove("dragging"); clear(); });
+      }
+      t.addEventListener("dragover", e => { if (!dragId || dragId === id) return; e.preventDefault(); clear(); t.classList.add("drop-before"); });
+      t.addEventListener("dragleave", () => t.classList.remove("drop-before"));
+      t.addEventListener("drop", e => { if (!dragId || dragId === id) return; e.preventDefault(); clear(); move(id); });
+    });
   }
 
   /* ---------- bir hesabın ileriki ayları (dönem içi + taksit) ---------- */
@@ -245,6 +270,7 @@
       </div>` : ""}
     `, { wide: true, keepSide: true });
     App.setSideDetail(App.tab === "kartlar" && window.matchMedia("(min-width:1100px)").matches ? c.id : null);
+    App.route(c.id);
     /* sekmeler: son seçilen hatırlanır; gelecek boşsa ekstrelere düşer */
     {
       const m = $("#modal"), avail = $$("[data-dtab-btn]", m).map(b => b.dataset.dtabBtn);

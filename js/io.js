@@ -98,8 +98,9 @@
     return DB;
   }
 
-  function importJSON() {
-    pickFile(".json,application/json", f => {
+  function importJSON() { pickFile(".json,application/json", readJSONFile); }
+  function readJSONFile(f) {
+    {
       const r = new FileReader();
       r.onload = () => {
         let data;
@@ -118,6 +119,22 @@
         App.toast("Bu dosya tanınmadı");
       };
       r.readAsText(f);
+    }
+  }
+  /* yedek dosyasını sayfaya sürükleyip bırakma: Yedek yükle ile aynı akış (onay penceresi dahil) */
+  {
+    let depth = 0;
+    const hasFiles = e => e.dataTransfer && Array.from(e.dataTransfer.types || []).includes("Files");
+    const off = () => { depth = 0; document.body.classList.remove("file-drop"); };
+    document.addEventListener("dragenter", e => { if (!hasFiles(e)) return; depth++; document.body.classList.add("file-drop"); });
+    document.addEventListener("dragleave", e => { if (hasFiles(e) && --depth <= 0) off(); });
+    document.addEventListener("dragover", e => { if (hasFiles(e)) e.preventDefault(); });
+    document.addEventListener("drop", e => {
+      if (!hasFiles(e)) return;
+      e.preventDefault(); off();
+      const f = e.dataTransfer.files[0]; if (!f) return;
+      if (/\.json$/i.test(f.name) || f.type === "application/json") readJSONFile(f);
+      else App.toast("Yalnızca .json yedek dosyası bırakılabilir");
     });
   }
   function confirmReplace(desc, onYes) {

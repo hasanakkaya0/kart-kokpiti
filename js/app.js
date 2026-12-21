@@ -108,6 +108,7 @@
     $("#modalBg").classList.remove("open"); $("#modal").innerHTML = "";
     const lf = App.lastFocus; App.lastFocus = null;
     if (lf && document.contains(lf) && lf.focus) lf.focus({ preventScroll: true });
+    if (!routing && parseRoute().card) { if (pushedCard) { pushedCard = false; selfBack = true; history.back(); } else setHash("#/" + App.tab, false); }
   };
   const mh = (title, sub) => `<div class="mh"><h3>${title}</h3><button class="iconbtn sm plain" data-close aria-label="Kapat">${ic("close")}</button></div>${sub ? `<div class="sub">${sub}</div>` : ""}`;
   App.mh = mh;
@@ -230,6 +231,29 @@
     clearTimeout(sec._enterT);
     sec._enterT = setTimeout(() => sec.classList.remove("enter"), 2400);
   };
+  /* adreste konum: #/sekme ya da #/sekme/kartId (kart detayı açık); geri/ileri tuşu bunları izler */
+  const TABS = ["ozet", "kartlar", "ortak", "raporlar", "ayarlar"];
+  let routing = false, pushedCard = false, selfBack = false;
+  const parseRoute = () => { const [tab, card] = location.hash.replace(/^#\/?/, "").split("/"); return { tab: TABS.includes(tab) ? tab : null, card: card || null }; };
+  const setHash = (h, push) => { try { history[push ? "pushState" : "replaceState"](null, "", h); } catch (e) { } };
+  App.route = function (card) {
+    if (routing) return;
+    const h = "#/" + App.tab + (card ? "/" + card : "");
+    if (location.hash === h) return;
+    const had = parseRoute().card;
+    if (card && !had) pushedCard = true;
+    setHash(h, !(card && had));   // kartlar arası geçiş geçmişi şişirmesin
+  };
+  window.addEventListener("popstate", () => {
+    if (selfBack) { selfBack = false; return; }   // kart detayını kapatırken kendi yaptığımız history.back()
+    const r = parseRoute();
+    routing = true; pushedCard = false;
+    try {
+      if (r.tab && r.tab !== App.tab) App.setTab(r.tab);
+      if (r.card && K.cardById(App.DB, r.card)) openCardDetail(r.card);
+      else if ($("#modalBg").classList.contains("open")) App.closeModal();
+    } finally { routing = false; }
+  });
   App.setTab = function (t) {
     const changed = App.tab !== t;
     App.tab = t;
@@ -239,6 +263,7 @@
     App.render();
     window.scrollTo({ top: 0 });
     if (changed) pageEnter($("#page-" + t));
+    App.route(null);
   };
   App.render = function () {
     /* giriş animasyonu sürerken gelen yeniden çizim (senkron durumu vb.) animasyonu baştan oynatmasın */
@@ -411,6 +436,29 @@
   const fetchRates = (...a) => App.I.fetchRates(...a);
   const openGroupForm = (...a) => App.I.openGroupForm(...a);
 
+  /* kart kutusu sağ tık menüsü */
+  function closeCtx() { const m = $("#ctx"); if (m) m.remove(); }
+  function openCtx(x, y, cardId) {
+    closeCtx();
+    const c = K.cardById(App.DB, cardId); if (!c) return;
+    const accs = K.accountsOf(c), sfx = ccy => accs.length > 1 ? " · " + ccy : "";
+    const it = (a, label, icn, ccy) => `<button type="button" data-act="${a}" data-card="${c.id}"${ccy ? ` data-ccy="${ccy}"` : ""}>${ic(icn)} ${label}</button>`;
+    const m = document.createElement("div");
+    m.id = "ctx"; m.className = "ctx"; m.setAttribute("role", "menu");
+    m.innerHTML = `<div class="ctx-h">${esc(c.name)}</div>`
+      + accs.map(ccy => it("pay", "Ödeme yaptım" + sfx(ccy), "card", ccy)).join("")
+      + accs.map(ccy => it("newStatement", "Ekstre geldi" + sfx(ccy), "receipt", ccy)).join("")
+      + it("periodOne", "Dönem içi harcama", "cart", accs[0]) + it("cardDetail", "Kart detayı", "layers") + it("editCard", "Kartı düzenle", "edit");
+    document.body.appendChild(m);
+    const w = m.offsetWidth, h = m.offsetHeight;
+    m.style.left = Math.max(8, Math.min(x, window.innerWidth - w - 8)) + "px";
+    m.style.top = Math.max(8, Math.min(y, window.innerHeight - h - 8)) + "px";
+    m.addEventListener("click", () => setTimeout(closeCtx, 0));
+  }
+  document.addEventListener("mousedown", e => { if (!e.target.closest("#ctx")) closeCtx(); }, true);
+  ["scroll", "resize", "blur"].forEach(ev => window.addEventListener(ev, closeCtx));
+  document.addEventListener("keydown", e => { if (e.key === "Escape") closeCtx(); });
+
   /* ================= aksiyonlar ================= */
   Object.assign(App.ACT, {
     fcMore: () => { App.fcAll = !App.fcAll; App.render(); },
@@ -503,6 +551,7 @@
       <div class="keys">
         <h4>Her yerde (bir kutuya yazmıyorken)</h4>
         ${SHORTCUTS.map(([k, d]) => `<span class="k">${k.split(" – ").map(x => `<kbd>${x}</kbd>`).join("–")}</span><span>${d}</span>`).join("")}
+        <span class="k"><kbd>Ctrl</kbd>+<kbd>K</kbd></span><span>Komut paleti: sayfa, işlem ya da kart ara; "wings 5000" yazınca ödeme formu dolu açılır</span>
         <span class="k"><kbd>Ctrl</kbd>+<kbd>Z</kbd></span><span>Son değişikliği geri al (art arda basınca bir önceki, en fazla 30 adım)</span>
         <h4>Pencerelerde</h4>
         <span class="k"><kbd>Enter</kbd></span><span>Kaydet (ana buton)</span>
@@ -538,6 +587,7 @@
       return;
     }
     if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && (e.key === "z" || e.key === "Z") && !typing && !modalOpen) { e.preventDefault(); App.undo(); return; }
+    if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && (e.key === "k" || e.key === "K") && !modalOpen) { e.preventDefault(); App.I.openPalette(); return; }
     if (e.key === "Tab" && modalOpen) {             // odak pencere içinde dönsün
       const f = focusables(m); if (!f.length) return;
       const i = f.indexOf(document.activeElement);
@@ -625,7 +675,18 @@
     });
     document.addEventListener("keydown", onKey);
     let t = "ozet"; try { t = localStorage.getItem(TAB_KEY) || "ozet"; } catch (e) { }
-    App.setTab(["ozet", "kartlar", "ortak", "raporlar", "ayarlar"].includes(t) ? t : "ozet");
+    const r0 = parseRoute();
+    routing = true;
+    App.setTab(r0.tab || (TABS.includes(t) ? t : "ozet"));
+    if (r0.card && K.cardById(App.DB, r0.card)) openCardDetail(r0.card);
+    routing = false;
+    setHash("#/" + App.tab + (App.kdCard || (r0.card && $("#modalBg").classList.contains("open")) ? "/" + r0.card : ""), false);
+    // kart kutusunda sağ tık: sık işler (dokunmatikte yok)
+    document.addEventListener("contextmenu", e => {
+      const el = e.target.closest(".ccard[data-card]");
+      if (!el || matchMedia("(pointer:coarse)").matches) return;
+      e.preventDefault(); openCtx(e.clientX, e.clientY, el.dataset.card);
+    });
     if (App.storageMode !== "browser") toast("Tarayıcı kaydı kapalı — çıkmadan önce yedek indir!");
     setTimeout(() => fetchRates({ auto: true }), 800);   // bu ayın eksik € / $ kuru varsa sessizce çek
     // ana ekrana eklenince çevrimdışı açılış (sw.js, ağ öncelikli); dosyadan açılınca (file://) kaydolmaz
