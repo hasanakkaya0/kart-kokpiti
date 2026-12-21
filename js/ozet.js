@@ -384,7 +384,7 @@
       W.dagilim = { size: "w4", name: "Borç dağılımı", html: `<div class="card">${wh("Borç dağılımı", "kartlara göre · TL")}
         ${parts.length ? `<div class="donut-wrap"><span class="ringwrap big"><span class="ring" style="background:conic-gradient(${grad})"></span><b>${K.fmt(tot, "TRY", { noDec: true })}</b></span>
           <div class="legend">${parts.map(x => `<button type="button" class="lg" data-act="cardDetail" data-card="${x.c.id}" title="${esc(x.c.name)}: ${K.fmt(x.v)}"><i style="background:${cardColor(x.c)}"></i><span>${esc(x.c.name)}</span><b>%${Math.round(100 * x.v / tot)}</b></button>`).join("")}</div></div>`
-          : `<div class="w-empty">${ic("check")} Açık borç yok</div>`}</div>` };
+          : `<div class="w-empty">${ic("ok")} Açık borç yok</div>`}</div>` };
     }
 
     /* 5) limit göstergeleri (ayrıntı katlı) */
