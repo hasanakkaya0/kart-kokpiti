@@ -30,6 +30,7 @@ login is required, so a visitor can look at the source but can't actually use th
 - **When money is short:** "Distribute my cash" (late minimums first, then due-soon minimums, then the highest-interest debt) and a **debt payoff plan** with end month, total interest and month-by-month table.
 - **Shared expenses ledger:** multiple people, trip groups, per-currency balances, flexible splits (half / mine / theirs / custom / percentage), grouped by the due date of the statement each expense lands on (open dates first, settled ones folded away), one-tap settlement per due date or per expense, a ready-to-send message per due date (share sheet on phones), partial settlements, WhatsApp/CSV summaries.
 - **Data checks:** a one-click check in Settings flags missing exchange rates, skipped statements and statements that don't add up with the carried-over balance; Reports compare the bank's charged interest with the app's estimate per statement.
+- **Reports:** debt trend, monthly interest, payment history, a year-to-date summary, a payment-day heatmap and a printable monthly statement summary; the monthly spending chart marks the other person's share of shared expenses.
 - **Import / export:** JSON backup and restore, Excel export, import from the original spreadsheet.
 - **Optional cross-device sync:** when configured, signing in mirrors data to a private Firestore project in real time — no setup for a visitor, since login is restricted to the owner's own account.
 - **Keyboard-first:** single-key shortcuts for the common actions, multi-step undo with Ctrl+Z, a Ctrl+K command palette (type "wings 5000" to open a pre-filled payment), right-click actions and drag-to-reorder on card tiles, drag-and-drop backup restore, and shareable URLs per page and card; works on desktop and phone, installable to the home screen (PWA, network-first offline cache); light and dark themes.
@@ -55,12 +56,12 @@ js/ozet.js          Overview screen
 js/kartlar-cards.js     Card tiles, card detail, add/edit/delete card
 js/kartlar-forms.js     Payment / statement / period / pending / installment dialogs
 js/kartlar-planning.js  Payoff plan, cash distribution
-js/raporlar.js      Reports: debt trend, monthly interest, payment history
+js/raporlar.js      Reports: debt trend, monthly interest, payment history, year summary, heatmap, printable month
 js/ayarlar.js       Settings, exchange-rate fetching, shared-limit groups
 js/shared.js        Shared expenses
 js/io.js            import / export (Excel, JSON, legacy data), sample data
 js/palette.js       Ctrl+K command palette
-tests/core.test.js  node tests/core.test.js  -> 167 tests
+tests/core.test.js  node tests/core.test.js  -> 171 tests
 eslint.config.mjs   npx --yes eslint js  -> development lint (not needed to run the app)
 ```
 

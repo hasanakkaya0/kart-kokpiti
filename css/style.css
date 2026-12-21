@@ -510,7 +510,8 @@ kbd{display:inline-block;min-width:22px;padding:2px 7px;border:1px solid var(--l
 .bars .bstack i.t2,.lim-legend i.t2{background:color-mix(in srgb,var(--accent) 45%,transparent)}
 .bars .bstack i.t3,.lim-legend i.t3{background:repeating-linear-gradient(135deg,color-mix(in srgb,var(--accent) 38%,transparent) 0 4px,color-mix(in srgb,var(--accent) 14%,transparent) 4px 8px)}
 .bars .bstack i.t4,.lim-legend i.t4{background:var(--bad)}
-.lim-legend i.t1,.lim-legend i.t2,.lim-legend i.t3,.lim-legend i.t4{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:4px;vertical-align:-1px}
+.bars .bstack i.t5,.lim-legend i.t5{background:repeating-linear-gradient(45deg,var(--accent) 0 3px,var(--accent-soft) 3px 6px)}
+.lim-legend i.t1,.lim-legend i.t2,.lim-legend i.t3,.lim-legend i.t4,.lim-legend i.t5{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:4px;vertical-align:-1px}
 .bars .b.sep{border-left:1.5px dashed var(--line-2);padding-left:5px;margin-left:1px}
 .bars .b span small{display:block;font-size:9px;color:var(--ink-3);text-align:center;line-height:1.1}
 .bars .bstack.clipped{position:relative;border-radius:3px}
@@ -853,3 +854,27 @@ footer a{color:var(--accent);font-weight:600}
 body.file-drop::after{content:"Yedek dosyasını bırak (.json)";position:fixed;inset:12px;z-index:200;display:grid;place-items:center;border:2px dashed var(--accent);border-radius:20px;background:color-mix(in srgb,var(--surface) 88%,transparent);color:var(--accent);font-size:18px;font-weight:650;pointer-events:none}
 .ccard.dragging{opacity:.45}
 .ccard.drop-before{outline:2px dashed var(--accent);outline-offset:3px}
+
+/* ---- Faz 5: ödeme ısı haritası, yazdırılabilir aylık özet ---- */
+.heat-wrap{overflow-x:auto;padding-bottom:4px}
+.heat{display:grid;grid-auto-flow:column;grid-template-rows:repeat(7,12px);grid-auto-columns:12px;gap:3px;width:max-content}
+.heat i,.heat-key i{display:block;width:12px;height:12px;border-radius:3px;background:var(--surface-2)}
+.heat-key{display:inline-flex;gap:3px;vertical-align:-2px}
+.heat i.l1,.heat-key i.l1{background:color-mix(in srgb,var(--ok) 28%,var(--surface-2))}
+.heat i.l2,.heat-key i.l2{background:color-mix(in srgb,var(--ok) 52%,var(--surface-2))}
+.heat i.l3,.heat-key i.l3{background:color-mix(in srgb,var(--ok) 76%,var(--surface-2))}
+.heat i.l4,.heat-key i.l4{background:var(--ok)}
+.print-month h4{font-size:14px;font-weight:650;margin:var(--s4) 0 var(--s2)}
+.ptable{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}
+.ptable th,.ptable td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line)}
+.ptable th{font-size:12px;color:var(--ink-3);font-weight:650}
+.ptable tr.tot td{font-weight:650;border-bottom:0}
+@media print{
+  body.printing{background:#fff;padding:0}
+  body.printing::before,body.printing::after{display:none!important}
+  body.printing > *:not(#modalBg){display:none!important}
+  body.printing #modalBg{position:static;display:block!important;background:none;backdrop-filter:none;padding:0;animation:none}
+  body.printing .modal{position:static;max-width:none;width:auto;max-height:none;overflow:visible;box-shadow:none;border:0;border-radius:0;transform:none;animation:none;padding:0}
+  body.printing .modal .mh .iconbtn,body.printing .modal .btnrow,body.printing .no-print{display:none!important}
+  body.printing .ptable th,body.printing .ptable td{border-color:#ccc}
+}

@@ -160,20 +160,30 @@
     const initM = TL.filter(x => x.initial).map(x => x.month);
     const sepAt = TL.find(x => x.month > nowYM && x.cut <= K.EPS);
     const pctH = v => `calc((100% - 74px) * ${(v / maxT).toFixed(4)})`;
+    /* ortak harcamada karşı tarafın payı: harcamanın içinden ayrı (taralı) gösterilir; önce kesilmişten, sonra dönem içi / gelecekten */
+    const shNames = (DB.shared && DB.shared.people || []).map(p => p.name).filter(Boolean);
+    const shWho = shNames.length === 1 ? shNames[0] + "'in payı" : "ortakların payı";
+    const hasSh = TL.some(x => x.shared > K.EPS);
     const bars = TL.map(x => {
+      let rem = x.shared || 0;
+      const sc = Math.min(rem, x.cut); rem -= sc;
+      const sp = Math.min(rem, x.period); rem -= sp;
+      const sf = Math.min(rem, x.future);
+      const shv = sc + sp + sf, cutv = x.cut - sc, perv = x.period - sp, futv = x.future - sf;
       const tip = [K.monthLabel(x.month) + ": " + K.fmt(x.total)];
       if (x.cut > K.EPS && (x.interest + x.period + x.future) > K.EPS) tip.push("harcama " + K.fmt(x.cut));
       if (x.interest > K.EPS) tip.push("faiz " + K.fmt(x.interest));
       if (x.period > K.EPS && (x.cut + x.future) > K.EPS) tip.push("bu dönem " + K.fmt(x.period));
       if (x.future > K.EPS && (x.cut + x.period) > K.EPS) tip.push("gelecek " + K.fmt(x.future));
+      if (shv > K.EPS) tip.push("bunun " + K.fmt(shv) + " kadarı " + shWho);
       if (x.initial) tip.push("ilk ekstre · önceki borç dahil");
       if (x.missingRate) tip.push("bazı dövizli tutarlar kur olmadığı için eklenmedi");
       return `<div class="b ${sepAt && sepAt.month === x.month && hasCut ? "sep" : ""}" title="${tip.join(" · ")}"><div class="bcol"><em>${x.total > 0 ? K.fmt(x.total) : ""}</em>
-        <div class="bstack" style="height:${x.total > 0 ? pctH(x.total) : "2px"}">${x.future > K.EPS ? `<i class="t3" style="flex:${x.future}"></i>` : ""}${x.period > K.EPS ? `<i class="t2" style="flex:${x.period}"></i>` : ""}${x.interest > K.EPS ? `<i class="t4" style="flex:${x.interest}"></i>` : ""}${x.cut > K.EPS ? `<i class="t1" style="flex:${x.cut}"></i>` : ""}</div></div>
+        <div class="bstack" style="height:${x.total > 0 ? pctH(x.total) : "2px"}">${futv > K.EPS ? `<i class="t3" style="flex:${futv}"></i>` : ""}${perv > K.EPS ? `<i class="t2" style="flex:${perv}"></i>` : ""}${x.interest > K.EPS ? `<i class="t4" style="flex:${x.interest}"></i>` : ""}${shv > K.EPS ? `<i class="t5" style="flex:${shv}"></i>` : ""}${cutv > K.EPS ? `<i class="t1" style="flex:${cutv}"></i>` : ""}</div></div>
         <span>${K.MONTHS_SHORT[+x.month.slice(5) - 1]}${x.initial ? "*" : ""}${x.month.slice(5) === "01" || x === TL[0] ? `<small>${x.month.slice(2, 4)}</small>` : ""}</span></div>`;
     }).join("");
     const trendHtml = TL.length ? `<div class="bars">${bars}</div>
-      <div class="lim-legend" style="margin-top:var(--s3)">${hasCut ? '<span><i class="t1"></i>kesildi</span>' : ""}${TL.some(x => x.interest > K.EPS) ? '<span><i class="t4"></i>faiz (ekstreye giren)</span>' : ""}${TL.some(x => x.period > K.EPS) ? '<span><i class="t2"></i>bu dönem</span>' : ""}${TL.some(x => x.future > K.EPS) ? '<span><i class="t3"></i>gelecek (girilen + taksit)</span>' : ""}</div>
+      <div class="lim-legend" style="margin-top:var(--s3)">${hasCut ? '<span><i class="t1"></i>kesildi</span>' : ""}${hasSh ? `<span><i class="t5"></i>${esc(shWho)} (ortak harcama)</span>` : ""}${TL.some(x => x.interest > K.EPS) ? '<span><i class="t4"></i>faiz (ekstreye giren)</span>' : ""}${TL.some(x => x.period > K.EPS) ? '<span><i class="t2"></i>bu dönem</span>' : ""}${TL.some(x => x.future > K.EPS) ? '<span><i class="t3"></i>gelecek (girilen + taksit)</span>' : ""}</div>
       ${initM.length ? `<div class="faint" style="font-size:12px;margin-top:var(--s2)">* ${initM.map(m => K.monthLabel(m)).join(", ")}: uygulamaya girilen ilk ekstre — önceki aylardan devreden borç da içinde, o yüzden yüksek görünür.</div>` : ""}`
       : `<div class="empty" style="padding:14px 8px">Ekstre ya da dönem içi harcama girince aylara göre burada görünür.</div>`;
 

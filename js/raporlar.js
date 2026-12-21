@@ -5,7 +5,7 @@
 (function () {
   "use strict";
   const K = window.KT, App = window.App, I = App.I;
-  const { moneyHtml, cardColor, fmtTL0, esc, $ } = I;
+  const { moneyHtml, moneyMultiHtml, cardColor, fmtTL0, esc, $, mh } = I;
 
   const MONTHS_BACK = 12;
   const PAY = p => (p.kind || "pay") === "pay";   // iade ve döviz çevirme (convIn/convOut) ödeme değildir
@@ -122,6 +122,41 @@
           <div class="r"><div class="amt" style="font-size:16px">${moneyHtml(+p.a || 0, p.ccy)}</div></div></div>`;
       }).join("")}</div></div>` : "";
 
+    /* yıl özeti (ocakta geçen yıl) */
+    const YR = t.getMonth() === 0 ? t.getFullYear() - 1 : t.getFullYear();
+    const YS = K.yearSummary(DB, YR, t);
+    const ysHtml = `<div class="sec-title"><h2>${YR} özeti</h2><span class="hint">${YR === t.getFullYear() ? "bugüne kadar" : "geçen yıl"} · TL karşılığı</span></div>
+      <div class="stats" style="grid-template-rows:none;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));margin-bottom:var(--s2)">
+        ${stat("Yeni harcama", moneyHtml(YS.spend), YS.skipped.length ? "faiz hariç · " + YS.skipped.map(m => K.monthLabel(m, true)).join(", ") + " ilk ekstre, sayılmadı" : "faiz hariç")}
+        ${stat("Ödenen", moneyHtml(YS.paid), YS.payN + " ödeme")}
+        ${stat("Faiz", `<span class="${YS.interest > 0.5 ? "bad" : ""}">${moneyHtml(YS.interest)}</span>`, YS.topCard ? "en çok " + esc(YS.topCard.card.name) + ": " + K.fmt(YS.topCard.total) : "faiz ödenmedi")}
+        ${YS.shared.map(s => stat(esc(s.person.name) + " ile hesaplaşma", Object.keys(s.in).length ? moneyMultiHtml(s.in) : "—",
+          (Object.keys(s.in).length ? esc(s.person.name) + " sana ödedi" : "") + (Object.keys(s.out).length ? (Object.keys(s.in).length ? " · " : "") + "sen ödedin " + K.fmtMulti(s.out) : ""))).join("")}
+      </div>`;
+
+    /* ödeme ısı haritası: gün gün ödenen (TL), en fazla son 53 hafta, ilk ödemeden önce başlamaz */
+    const payDays = {};
+    DB.payments.filter(PAY).forEach(p => { payDays[p.d] = (payDays[p.d] || 0) + (K.toTL(DB, +p.a || 0, p.ccy, p.d.slice(0, 7)) || 0); });
+    const pdKeys = Object.keys(payDays).sort();
+    let heatHtml = "";
+    if (pdKeys.length) {
+      const day0 = new Date(t.getFullYear(), t.getMonth(), t.getDate() - 364), first = K.parseISO(pdKeys[0]);
+      const s0 = first > day0 ? first : day0;
+      const start = new Date(s0.getFullYear(), s0.getMonth(), s0.getDate() - ((s0.getDay() + 6) % 7));   // pazartesiye
+      const vals = Object.values(payDays).filter(v => v > 0.5).sort((a, b) => a - b);
+      const q = f => vals[Math.min(vals.length - 1, Math.floor(vals.length * f))];
+      const lv = v => !(v > 0.5) ? 0 : v <= q(0.25) ? 1 : v <= q(0.5) ? 2 : v <= q(0.75) ? 3 : 4;
+      const cells = [];
+      for (let d = new Date(start); d <= t; d = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1)) {
+        const k = K.isoDate(d), v = payDays[k] || 0;
+        cells.push(`<i class="l${lv(v)}" title="${K.fmtDate(k, true)}${v > 0.5 ? ": " + K.fmt(v) : ": ödeme yok"}"></i>`);
+      }
+      const days = pdKeys.filter(k => K.parseISO(k) >= start).length;
+      heatHtml = `<div class="sec-title"><h2>Ödeme günleri</h2><span class="hint">${K.fmtDate(K.isoDate(start), true)} – bugün · ${days} gün ödeme yapıldı</span></div>
+        <div class="card"><div class="heat-wrap"><div class="heat">${cells.join("")}</div></div>
+        <div class="lim-legend" style="margin-top:var(--s3)"><span>az</span><span class="heat-key"><i class="l1"></i><i class="l2"></i><i class="l3"></i><i class="l4"></i></span><span>çok</span><span class="faint">her kare bir gün, sütunlar hafta (pazartesi üstte)</span></div></div>`;
+    }
+
     /* bankanın faizi ↔ uygulamanın tahmini */
     const IC = K.interestCheck(DB, t).filter(r => r.month >= months[0]);
     const icHtml = IC.length ? (() => {
@@ -138,14 +173,63 @@
     })() : "";
 
     el.innerHTML = `
-      <div style="margin-bottom:var(--s4)"><h2 style="font-size:22px">Raporlar</h2><div class="muted" style="font-size:14px">${K.monthLabel(months[0])} – ${K.monthLabel(nowYM)}</div></div>
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:var(--s4)"><div><h2 style="font-size:22px">Raporlar</h2><div class="muted" style="font-size:14px">${K.monthLabel(months[0])} – ${K.monthLabel(nowYM)}</div></div>
+        <button class="btn ghost" data-act="printMonth">${I.ic("receipt")} Aylık özeti yazdır</button></div>
       ${statsHtml}
+      ${ysHtml}
       ${debtHtml}
       <div class="grid g2" style="margin-top:0">${intHtml}${payHtml}</div>
       ${icHtml}
+      ${heatHtml}
       ${lastHtml}
     `;
   }
+
+  /* yazdırılabilir aylık özet: o ay kesilen ekstreler, o ayki ödemeler ve hesaplaşmalar */
+  function monthReportHtml(DB, ym, t) {
+    const pr = K.interestReport(DB, +ym.slice(0, 4), t).perRow;
+    const rows = [];
+    DB.cards.forEach(c => K.accountsOf(c).forEach(ccy => K.ledger(DB, c.id, ccy, t).rows.forEach(r => {
+      if (r.isCut && r.month === ym) rows.push({ c, ccy, r, int: pr[r.id] ? (pr[r.id].bank != null ? pr[r.id].bank : pr[r.id].est) : 0, bank: !!(pr[r.id] && pr[r.id].bank != null) });
+    })));
+    const tl = (v, ccy) => K.toTL(DB, v, ccy, ym) || 0;
+    const sum = f => rows.reduce((a, x) => a + tl(f(x), x.ccy), 0);
+    const pays = DB.payments.filter(p => PAY(p) && p.d.slice(0, 7) === ym).sort((a, b) => a.d < b.d ? -1 : 1);
+    const sets = DB.shared.settlements.filter(s => s.d && s.d.slice(0, 7) === ym);
+    const person = id => (DB.shared.people.find(p => p.id === id) || {}).name || "?";
+    const nm = x => esc(x.c.name) + (x.ccy !== "TRY" ? " " + x.ccy : "");
+    return `<div class="print-month">
+      <h4>${K.monthLabel(ym)} ekstreleri</h4>
+      ${rows.length ? `<table class="ptable"><thead><tr><th>Kart</th><th>Ekstre</th><th>Son ödeme</th><th>Ödenen</th><th>Kalan</th><th>Faiz</th></tr></thead><tbody>
+        ${rows.map(x => `<tr><td>${nm(x)}</td><td>${K.fmt(x.r.amount, x.ccy)}</td><td>${K.fmtDate(K.isoDate(x.r.due), true)}</td><td>${K.fmt(x.r.paid, x.ccy)}</td><td>${K.fmt(x.r.rem, x.ccy)}</td><td>${x.int > 0.005 ? K.fmt(x.int, x.ccy) + (x.bank ? "" : " (tahmin)") : "—"}</td></tr>`).join("")}
+        <tr class="tot"><td>Toplam (TL karşılığı)</td><td>${K.fmt(sum(x => x.r.amount))}</td><td></td><td>${K.fmt(sum(x => x.r.paid))}</td><td>${K.fmt(sum(x => x.r.rem))}</td><td>${K.fmt(sum(x => x.int || 0))}</td></tr></tbody></table>`
+        : `<p class="faint">Bu ay kesilen ekstre yok.</p>`}
+      <h4>${K.monthLabel(ym)} ödemeleri</h4>
+      ${pays.length ? `<table class="ptable"><thead><tr><th>Tarih</th><th>Kart</th><th>Tutar</th><th>Not</th></tr></thead><tbody>
+        ${pays.map(p => { const c = K.cardById(DB, p.cardId); return `<tr><td>${K.fmtDate(p.d, true)}</td><td>${c ? esc(c.name) : "Silinmiş kart"}${p.ccy !== "TRY" ? " " + p.ccy : ""}</td><td>${K.fmt(+p.a || 0, p.ccy)}</td><td>${esc(p.note || "")}</td></tr>`; }).join("")}
+        <tr class="tot"><td colspan="2">Toplam (TL karşılığı)</td><td>${K.fmt(pays.reduce((a, p) => a + (K.toTL(DB, +p.a || 0, p.ccy, ym) || 0), 0))}</td><td>${pays.length} ödeme</td></tr></tbody></table>`
+        : `<p class="faint">Bu ay ödeme yok.</p>`}
+      ${sets.length ? `<h4>Ortak harcama hesaplaşmaları</h4><table class="ptable"><tbody>${sets.map(s => `<tr><td>${K.fmtDate(s.d, true)}</td><td>${s.dir === "out" ? "Sen → " + esc(person(s.personId)) : esc(person(s.personId)) + " → sen"}</td><td>${K.fmt(+s.amount || 0, s.ccy)}</td></tr>`).join("")}</tbody></table>` : ""}
+      <p class="faint" style="font-size:12px">Kart Kokpiti · ${K.fmtDate(K.isoDate(t), true)} tarihinde hazırlandı</p></div>`;
+  }
+  function openPrintMonth() {
+    const DB = App.DB, t = App.today(), ms = monthRange(DB, t).slice().reverse();
+    if (!ms.length) return;
+    App.modal(`${mh("Aylık özet")}
+      <div class="no-print"><label class="lbl" style="margin-top:0">Ay</label><select id="prM">${ms.map(m => `<option value="${m}">${K.monthLabel(m)}</option>`).join("")}</select></div>
+      <div id="prBody"></div>
+      <div class="btnrow"><button class="btn" id="prGo">${I.ic("receipt")} Yazdır / PDF</button><button class="btn ghost" data-close>Kapat</button></div>`, { wide: true });
+    const draw = () => { $("#prBody").innerHTML = monthReportHtml(DB, $("#prM").value, t); };
+    $("#prM").onchange = draw; draw();
+    $("#prGo").onclick = () => {
+      document.body.classList.add("printing");
+      const off = () => { document.body.classList.remove("printing"); window.removeEventListener("afterprint", off); };
+      window.addEventListener("afterprint", off);
+      window.print();
+      setTimeout(off, 1000);
+    };
+  }
+  Object.assign(App.ACT, { printMonth: () => openPrintMonth() });
 
   Object.assign(I, { renderRaporlar, interestByMonth, paymentsByMonth });
 })();

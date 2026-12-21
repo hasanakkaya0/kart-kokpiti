@@ -573,5 +573,25 @@ eq("calc harf reddi", isNaN(KT.calc("alert(1)")), true);
   eq("9–31 Eki %3, 1–8 Kas %2, taban 6.000", A.full, KT.round2(6000 * (23 * 3 + 8 * 2) / 3000 * 1.3));
 }
 
+/* yıl özeti ve grafikte ortak harcamada karşı tarafın payı */
+{
+  const DB = base(), day = new Date(2026, 11, 20);
+  DB.cards = [DB.cards[1]];                                   // Genç: kesim 25, son ödeme 5
+  DB.statements.push({ id: "y1", cardId: "c2", ccy: "TRY", month: "2026-10", amount: 9000 });   // ilk ekstre: harcamaya sayılmaz
+  DB.statements.push({ id: "y2", cardId: "c2", ccy: "TRY", month: "2026-11", amount: 4000, basis: "new" });
+  DB.payments.push({ id: "yp", cardId: "c2", ccy: "TRY", d: "2026-11-01", a: 9000 });
+  DB.payments.push({ id: "yr", cardId: "c2", ccy: "TRY", d: "2026-11-02", a: 100, kind: "refund" });
+  DB.shared.people.push({ id: "b", name: "Berin" });
+  DB.shared.entries.push({ id: "e1", personId: "b", d: "2026-11-10", amount: 1000, ccy: "TRY", paidBy: "me", split: { mode: "half" }, cardId: "c2" });
+  DB.shared.entries.push({ id: "e2", personId: "b", d: "2026-11-10", amount: 500, ccy: "TRY", paidBy: "them", split: { mode: "half" } });
+  DB.shared.settlements.push({ id: "s1", personId: "b", d: "2026-12-01", ccy: "TRY", amount: 500, dir: "in" });
+  const Y = KT.yearSummary(DB, 2026, day);
+  eq("yıl: ilk ekstre ayı harcamaya girmez", [Y.spend, Y.skipped], [4000, ["2026-10"]]);
+  eq("yıl: iade ödeme sayılmaz", [Y.paid, Y.payN], [9000, 1]);
+  eq("yıl: hesaplaşma", Y.shared[0].in, { TRY: 500 });
+  const nov = KT.spendTimeline(DB, day).find(x => x.month === "2026-11");
+  eq("grafik: 10 Kas harcaması Kasım ekstresine, karşı tarafın payı 500", nov.shared, 500);
+}
+
 console.log(`\n${pass} geçti, ${fail} kaldı`);
 process.exit(fail ? 1 : 0);
