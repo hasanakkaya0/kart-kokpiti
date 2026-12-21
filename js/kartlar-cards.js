@@ -70,6 +70,7 @@
         <div><h2 style="font-size:22px">Kartlarım</h2><div class="muted" style="font-size:14px">${act.length} aktif kart${arch.length ? " · " + arch.length + " arşivde" : ""}</div></div>
         <div class="btnrow" style="margin:0">${act.length > 1 ? `<div class="seg viewseg"><button type="button" data-act="cardView" data-v="deck" class="${App.cardView !== "grid" ? "on" : ""}">Deste</button><button type="button" data-act="cardView" data-v="grid" class="${App.cardView === "grid" ? "on" : ""}">Izgara</button></div>` : ""}<button class="btn ghost" data-act="periodUpdate">${ic("cart")} Dönem içi harcamalar</button><button class="btn ghost" data-act="batchStatement">${ic("layers")} Toplu ekstre gir</button><button class="btn" data-act="addCard">+ Kart ekle</button></div>
       </div>
+      ${act.length ? "" : `<div class="card"><div class="empty">${I.emptyArt("card")}<div>Aktif kart yok. Yeni bir kart ekle${arch.length ? " ya da arşivdekilerden birini geri al" : ""}.</div></div></div>`}
       <div class="kl ${act.length > 1 && App.cardView !== "grid" ? "kl-deck" : ""}">
       <div class="kl-cards">
       <div class="cardgrid ${act.length > 1 && App.cardView !== "grid" ? "deck" : ""}">
@@ -81,7 +82,7 @@
       </div>
       <div class="kl-inst">
       <div class="sec-title sub" id="instSec"><h2>Taksitler</h2><button class="btn sm soft" data-act="newInst">+ Taksit ekle</button></div>
-      ${instHtml ? `<div class="card flat inst-list"><div class="list">${instHtml}</div></div>` : `<div class="faint" style="font-size:13px">Taksitli alışverişlerini ekle — gelecek ayların yükünde görünsün.</div>`}
+      ${instHtml ? `<div class="card flat inst-list"><div class="list">${instHtml}</div></div>` : `<div class="empty empty-row">${I.emptyArt("inst")}<span class="faint" style="font-size:13px">Taksitli alışverişlerini ekle — gelecek ayların yükünde görünsün.</span></div>`}
       </div>
       </div>
     `;
@@ -199,13 +200,20 @@
       else if (r.isCut) out = `<div class="out">Ödenen ${K.fmt(r.paid, ccy)}${r.refund > K.EPS ? ` · iade ${K.fmt(r.refund, ccy)}` : ""}${r.convIn > K.EPS ? ` · dövizden gelen +${K.fmt(r.convIn, ccy)}` : ""} · <span class="${r.status === "late" ? "bad" : ""}">Kalan ${K.fmt(r.rem, ccy)}</span>${r.minGap > K.EPS ? ` · asgari eksik ${K.fmt(r.minGap, ccy)}` : ""}</div>`;
       if (r.restruct > K.EPS) out = r.restructs.map(x => `<div class="out info">Taksitlendirildi: ${K.fmt(x.principal, ccy)} → ${K.monthLabel(x.start)}'dan itibaren ${x.count} × ${K.fmt(x.per, ccy)} (faiz ${K.fmt(x.per * x.count - x.principal, ccy)}) <button class="linkbtn" data-act="editInst" data-id="${x.id}">düzenle</button></div>`).join("") + (r.rem > K.EPS ? out : "");
       if (r.current && r.rem > K.EPS && !r.restruct) out += `<div style="margin-top:var(--s2);display:flex;gap:6px;flex-wrap:wrap"><button class="btn sm ghost" data-act="stmtInst" data-card="${c.id}" data-ccy="${ccy}">${ic("puzzle")} Bu ekstreyi taksitlendirdim</button>${ccy !== "TRY" && K.accountsOf(c).includes("TRY") ? `<button class="btn sm ghost" data-act="convertFx" data-card="${c.id}" data-ccy="${ccy}">₺ TL'ye çevrildi</button>` : ""}</div>`;
+      /* eski ekstreler tek satır; güncel, gecikmiş ve henüz kapanmamış olanlar açık */
+      const full = r.current || r.status === "late" || (r.isCut && r.rem > K.EPS && r.status !== "carried" && !r.restruct);
+      const short = r.status === "carried" ? `<span class="faint">kalan ${K.fmt(r.rem, ccy)} devretti</span>` : r.restruct > K.EPS ? `<span class="info">taksitlendirildi</span>`
+        : (r.status === "closed" || r.status === "paid") ? `<span class="ok">ödendi ✓</span>` : `kalan ${K.fmt(r.rem, ccy)}`;
       return `<div class="tl ${r.current ? "current" : ""} ${r.status === "late" ? "late" : ""} ${r.isCut ? "" : "future"}">
         <span class="dot"></span>
         <div class="box">
           <div class="top"><b>${K.monthLabel(r.month)}</b><span style="display:flex;gap:6px;align-items:center"><span class="chip ${chipClass(r)}">${esc(r.label)}</span><button class="iconbtn sm" data-act="editStatement" data-id="${r.id}" title="Ekstreyi düzenle">${ic("edit")}</button></span></div>
+          ${full ? `<div class="eq">${eq}</div>
+          ${pays ? `<div class="pays">${pays}</div>` : ""}
+          ${out}` : `<details class="tl-more"><summary><span>Dönem borcu <b>${K.fmt(r.amount, ccy)}</b> · ${short}</span><span class="faint">${r.payments.length ? r.payments.length + " ödeme · " : ""}ayrıntı</span></summary>
           <div class="eq">${eq}</div>
           ${pays ? `<div class="pays">${pays}</div>` : ""}
-          ${out}
+          ${out}</details>`}
         </div>
       </div>`;
     }).join("");

@@ -174,7 +174,10 @@ label.lbl .opt{font-weight:400;color:var(--ink-3)}
 input[type=text],input[type=number],input[type=date],input[type=month],input[type=password],input[type=email],select,textarea{
   width:100%;padding:11px 13px;border:1px solid var(--line-2);border-radius:12px;background:var(--surface);color:var(--ink);font-family:inherit;font-size:15px;outline:none;transition:border-color .12s, box-shadow .12s}
 input:focus,select:focus,textarea:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
-input.big{font-size:22px;font-weight:650;padding:12px 14px;font-variant-numeric:tabular-nums}
+input.big{font-size:28px;font-weight:700;letter-spacing:-.02em;padding:12px 16px;font-variant-numeric:tabular-nums;background:var(--accent-soft);border-color:color-mix(in srgb,var(--accent) 35%,var(--line-2))}
+input.big::placeholder{color:color-mix(in srgb,var(--accent) 40%,transparent)}
+input.big:focus{background:var(--surface)}
+.lbl:has(+ input.big){font-weight:650;color:var(--ink)}
 .calc-hint{font-size:12.5px;color:var(--accent);margin-top:4px;min-height:17px;font-variant-numeric:tabular-nums}
 .check{display:inline-flex;align-items:center;gap:8px;font-size:14px;cursor:pointer;user-select:none}
 .check input{width:17px;height:17px;accent-color:var(--accent)}
@@ -878,3 +881,21 @@ body.file-drop::after{content:"Yedek dosyasını bırak (.json)";position:fixed;
   body.printing .modal .mh .iconbtn,body.printing .modal .btnrow,body.printing .no-print{display:none!important}
   body.printing .ptable th,body.printing .ptable td{border-color:#ccc}
 }
+
+/* ---- Faz 6 ---- */
+.empty-art{display:block;width:72px;height:72px;margin:0 auto var(--s3);fill:none;stroke:var(--accent);stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;opacity:.85}
+.empty-art .fill{fill:var(--accent-soft)}
+.empty-row{display:flex;align-items:center;gap:var(--s3);text-align:left;padding:var(--s2) 0}
+.empty-row .empty-art{width:44px;height:44px;margin:0;flex:none}
+.celebrate{position:fixed;inset:0;z-index:150;pointer-events:none;overflow:hidden;transition:opacity .5s}
+.celebrate.out{opacity:0}
+.celebrate i{position:absolute;top:-12px;width:8px;height:12px;border-radius:2px;animation:confetti linear forwards}
+@keyframes confetti{to{transform:translate(var(--dx),105vh) rotate(var(--r))}}
+.celebrate-msg{position:absolute;left:50%;top:38%;transform:translate(-50%,-50%);background:var(--surface);color:var(--ok);border:1px solid color-mix(in srgb,var(--ok) 40%,var(--line));box-shadow:var(--shadow);border-radius:999px;padding:12px 22px;font-size:17px;font-weight:700;white-space:nowrap;animation:pop .35s cubic-bezier(.2,1.4,.4,1)}
+@keyframes pop{from{transform:translate(-50%,-50%) scale(.7);opacity:0}}
+.tl-more{margin-top:6px}
+.tl-more > summary{list-style:none;cursor:pointer;display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:13px;color:var(--ink-2);font-variant-numeric:tabular-nums;border-radius:8px}
+.tl-more > summary::-webkit-details-marker{display:none}
+.tl-more > summary .faint::after{content:" ▾"}
+.tl-more[open] > summary .faint::after{content:" ▴"}
+.tl-more > summary:hover .faint{color:var(--ink-2)}

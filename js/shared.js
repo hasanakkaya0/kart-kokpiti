@@ -56,7 +56,7 @@
     const p = currentPerson();
     if (!p) {
       el.innerHTML = `<div class="card" data-enter="shAddFirst" style="max-width:560px;margin:0 auto;text-align:center;padding:36px 24px">
-        <div style="font-size:36px">⇄</div>
+        ${App.I.emptyArt("shared")}
         <h2 style="font-size:21px;margin:var(--s3) 0 var(--s2)">Ortak harcamalar</h2>
         <p class="muted" style="line-height:1.6">Biriyle bölüştüğün harcamaları gir — kimin kime ne kadar borçlu olduğunu ₺, € ve $ ayrı ayrı takip et, gezileri grupla, özeti tek tuşla paylaş.</p>
         <label class="lbl" style="text-align:left">Kiminle?</label>
@@ -157,7 +157,7 @@
         <button class="${trip === "none" ? "on" : ""}" data-act="shTrip" data-id="none">Gezisiz</button>
         <button data-act="shTripForm">+ Gezi</button>
       </div>
-      ${openKeys.length ? "" : `<div class="card"><div class="empty">${ents.length ? ic("ok") + " Açık hesap yok, hepsi kapandı." : "Henüz harcama yok."}<br><button class="btn sm soft" style="margin-top:var(--s3)" data-act="shAdd">+ Harcama ekle</button></div></div>`}
+      ${openKeys.length ? "" : `<div class="card"><div class="empty">${ents.length ? "" : App.I.emptyArt("shared")}${ents.length ? ic("ok") + " Açık hesap yok, hepsi kapandı." : "Henüz harcama yok."}<br><button class="btn sm soft" style="margin-top:var(--s3)" data-act="shAdd">+ Harcama ekle</button></div></div>`}
       ${listHtml}`;
     App.fold = App.fold || {};
     $$("details[data-fold]", el).forEach(d => {

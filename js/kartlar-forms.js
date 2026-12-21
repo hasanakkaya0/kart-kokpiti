@@ -70,10 +70,16 @@
       const rf = segVal("pKind") === "refund";
       const rec = { id: K.uid("p"), cardId: cid, ccy: cc, d: val("pDate") || K.isoDate(App.today()), a, note: val("pNote").trim() };
       if (rf) rec.kind = "refund";
+      const debt0 = K.ledger(DB, cid, cc, App.today()).debt, all0 = K.summary(DB, App.today()).totalTL;
       DB.payments.push(rec);
       const L = K.ledger(DB, cid, cc, App.today());
       App.flash = { card: cid, ccy: cc, t: Date.now() };   // Özet'te ilgili satır kısa süre vurgulanır
       App.closeModal(); App.commit((rf ? "İade kaydedildi" : "Ödeme kaydedildi") + " · " + (L.credit > K.EPS ? K.fmt(L.credit, cc) + " alacak bakiye" : "kalan " + K.fmt(L.debt, cc)) + (L.current && L.current.minGap > K.EPS ? " · asgari eksik " + K.fmt(L.current.minGap, cc) : ""));
+      // borç kapandıysa kutla (bu hesap ya da tüm kartlar)
+      if (debt0 > K.EPS && L.debt <= K.EPS) {
+        const c = K.cardById(DB, cid);
+        App.celebrate(all0 > K.EPS && K.summary(DB, App.today()).totalTL <= K.EPS ? "Tüm kart borçların kapandı!" : (c ? c.name + (cc !== "TRY" ? " " + cc : "") : "Hesap") + " borcu kapandı");
+      }
     };
   }
 

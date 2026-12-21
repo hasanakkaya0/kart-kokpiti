@@ -593,5 +593,18 @@ eq("calc harf reddi", isNaN(KT.calc("alert(1)")), true);
   eq("grafik: 10 Kas harcaması Kasım ekstresine, karşı tarafın payı 500", nov.shared, 500);
 }
 
+/* zamanında ödeme serisi */
+{
+  const DB = base(), day = new Date(2026, 11, 20);
+  DB.cards = [DB.cards[1]];                                   // Genç: kesim 25, son ödeme 5, limit 10k → asgari %20
+  ["2026-08", "2026-09", "2026-10", "2026-11"].forEach((m, i) => DB.statements.push({ id: "o" + i, cardId: "c2", ccy: "TRY", month: m, amount: 1000, basis: "new" }));
+  DB.payments.push({ id: "q1", cardId: "c2", ccy: "TRY", d: "2026-09-10", a: 1000 });   // Ağustos ekstresi (son ödeme 5 Eyl) geç
+  DB.payments.push({ id: "q2", cardId: "c2", ccy: "TRY", d: "2026-10-05", a: 200 });    // Eylül: tam asgari, zamanında
+  DB.payments.push({ id: "q3", cardId: "c2", ccy: "TRY", d: "2026-11-01", a: 1000 });
+  DB.payments.push({ id: "q4", cardId: "c2", ccy: "TRY", d: "2026-12-04", a: 2000 });
+  const S = KT.onTimeStreak(DB, day);
+  eq("seri: Eki, Kas, Ara zamanında, Eyl'de kırıldı", [S.months, S.since, S.broken.month], [3, "2026-10", "2026-09"]);
+}
+
 console.log(`\n${pass} geçti, ${fail} kaldı`);
 process.exit(fail ? 1 : 0);

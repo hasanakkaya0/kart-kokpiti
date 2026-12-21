@@ -200,18 +200,43 @@
   }
 
   /* ---------------- tema ---------------- */
+  /* vurgu rengi: açık ve koyu temada ayrı ton (kontrast ≥ 4,5); varsayılan indigo stil dosyasında */
+  const ACCENTS = {
+    indigo: { name: "Lacivert", l: "#4C5BD4", ls: "#ECEEFD", d: "#8391F5", ds: "#232A47" },
+    teal: { name: "Petrol", l: "#0B7A7A", ls: "#E2F4F4", d: "#4FC7C7", ds: "#16343A" },
+    violet: { name: "Mor", l: "#7048C8", ls: "#F1EAFC", d: "#AE8CF2", ds: "#2C2445" },
+    rose: { name: "Gül", l: "#BE3A6C", ls: "#FCE9F0", d: "#F07FA8", ds: "#3A1F2C" },
+    slate: { name: "Gri", l: "#3F4A5E", ls: "#E9ECF2", d: "#A3AEC4", ds: "#262D3A" }
+  };
+  const ACCENT_KEY = "kartTakip_accent";
+  function applyAccent(k) {
+    let st = document.getElementById("accentStyle");
+    const A = ACCENTS[k];
+    if (!A || k === "indigo") { if (st) st.remove(); return; }
+    if (!st) { st = document.createElement("style"); st.id = "accentStyle"; document.head.appendChild(st); }
+    const dark = `--accent:${A.d};--accent-soft:${A.ds}`;
+    st.textContent = `:root{--accent:${A.l};--accent-soft:${A.ls}}@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){${dark}}}:root[data-theme="dark"]{${dark}}`;
+  }
+  App.ACCENTS = ACCENTS;
+  App.accent = () => { try { return localStorage.getItem(ACCENT_KEY) || "indigo"; } catch (e) { return "indigo"; } };
+  App.setAccent = k => { if (!ACCENTS[k]) return; try { localStorage.setItem(ACCENT_KEY, k); } catch (e) { } applyAccent(k); App.render(); };
+  /* tema: "light" | "dark" | "system" (sistem = data-theme yok, CSS prefers-color-scheme'e bakar) */
+  App.themeMode = () => { try { return localStorage.getItem(THEME_KEY) || "system"; } catch (e) { return "system"; } };
+  const curT = () => document.documentElement.getAttribute("data-theme") || (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+  const themeIcon = () => { const b = $("#themeBtn"); if (b) b.innerHTML = ic(curT() === "dark" ? "sun" : "moon"); };
+  App.setTheme = mode => {
+    if (mode === "light" || mode === "dark") { document.documentElement.setAttribute("data-theme", mode); try { localStorage.setItem(THEME_KEY, mode); } catch (e) { } }
+    else { document.documentElement.removeAttribute("data-theme"); try { localStorage.removeItem(THEME_KEY); } catch (e) { } }
+    themeIcon();
+  };
   function initTheme() {
     let t = null; try { t = localStorage.getItem(THEME_KEY); } catch (e) { }
     if (t) document.documentElement.setAttribute("data-theme", t);
-    const curT = () => document.documentElement.getAttribute("data-theme") || (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
-    const icon = () => { $("#themeBtn").innerHTML = ic(curT() === "dark" ? "sun" : "moon"); };
-    icon();
-    $("#themeBtn").onclick = () => {
-      const nx = curT() === "dark" ? "light" : "dark";
-      document.documentElement.setAttribute("data-theme", nx);
-      try { localStorage.setItem(THEME_KEY, nx); } catch (e) { }
-      icon();
-    };
+    applyAccent(App.accent());
+    themeIcon();
+    // sistem modunda telefonun/bilgisayarın teması değişince simge de değişsin
+    if (window.matchMedia) window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", themeIcon);
+    $("#themeBtn").onclick = () => { App.setTheme(curT() === "dark" ? "light" : "dark"); if (App.tab === "ayarlar") App.render(); };
   }
 
   /* ---------------- gezinme ---------------- */
@@ -415,7 +440,49 @@
   const moneyMultiHtml = obj => { const parts = K.CCYS.filter(c => Math.abs(obj[c] || 0) > K.EPS).map(c => moneyHtml(Math.abs(obj[c]), c)); return parts.length ? parts.join(" + ") : moneyHtml(0, "TRY"); };
 
   /* diğer dosyalarla paylaşılan yardımcılar */
-  App.I = { ic, moneyHtml, moneyMultiHtml, COLORS, BANKS, persist, toast, mh, val, num, segVal, segHtml, activeCards, cardColor, ccyPill, accountOptions, currentStmtMonth, devirAt, limParts, hotAccounts, sharedNetTL, restructLeft, fmtTL0, rateText, chipClass, rateLine, esc, $, $$, loadDB, initTheme };
+  /* boş durum çizimleri: çizgi, vurgu renginde, dekoratif (ekran okuyucudan gizli) */
+  const ART = {
+    card: '<rect x="10" y="20" width="60" height="40" rx="7"/><path d="M10 31h60"/><path d="M18 49h14"/><circle cx="58" cy="49" r="4" class="fill"/>',
+    inst: '<rect x="12" y="16" width="56" height="50" rx="7"/><path d="M12 29h56M26 10v12M54 10v12"/><rect x="20" y="37" width="10" height="8" rx="2" class="fill"/><rect x="35" y="37" width="10" height="8" rx="2"/><rect x="50" y="37" width="10" height="8" rx="2"/><rect x="20" y="50" width="10" height="8" rx="2"/>',
+    shared: '<circle cx="27" cy="28" r="9"/><circle cx="53" cy="28" r="9" class="fill"/><path d="M12 62c2-10 8-15 15-15s13 5 15 15M38 62c2-10 8-15 15-15s13 5 15 15"/>',
+    report: '<path d="M12 66h58"/><rect x="18" y="42" width="10" height="20" rx="2"/><rect x="35" y="30" width="10" height="32" rx="2" class="fill"/><rect x="52" y="18" width="10" height="44" rx="2"/>'
+  };
+  const emptyArt = k => ART[k] ? `<svg class="empty-art" viewBox="0 0 80 80" aria-hidden="true" focusable="false">${ART[k]}</svg>` : "";
+
+  /* kutlama: kısa konfeti + ortada yazı (hareket azaltma açıksa yalnızca yazı) */
+  App.celebrate = function (text) {
+    const old = $("#celebrate"); if (old) old.remove();
+    const box = document.createElement("div");
+    box.id = "celebrate"; box.className = "celebrate"; box.setAttribute("aria-live", "polite");
+    const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const cols = ["var(--accent)", "var(--ok)", "var(--warn)", "var(--info)", "var(--bad)"];
+    let bits = "";
+    if (!still) for (let i = 0; i < 46; i++) {
+      const x = Math.round(Math.random() * 100), dx = Math.round((Math.random() - 0.5) * 160), r = Math.round(Math.random() * 720 - 360);
+      bits += `<i style="left:${x}%;background:${cols[i % cols.length]};--dx:${dx}px;--r:${r}deg;animation-delay:${Math.round(Math.random() * 250)}ms;animation-duration:${1100 + Math.round(Math.random() * 700)}ms"></i>`;
+    }
+    box.innerHTML = bits + `<div class="celebrate-msg">🎉 ${esc(text)}</div>`;
+    document.body.appendChild(box);
+    setTimeout(() => box.classList.add("out"), 2300);
+    setTimeout(() => box.remove(), 2800);
+  };
+
+  /* tutarı eskisinden yenisine sayarak göster (~0,8 sn, yavaşlayarak); hareket azaltma açıksa hiç oynamaz */
+  App.countUp = function (el, from, to, ccy) {
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const t0 = performance.now(), dur = 800;
+    const step = now => {
+      if (!document.contains(el)) return;
+      const p = Math.min(1, (now - t0) / dur), e = 1 - Math.pow(1 - p, 3);
+      el.innerHTML = moneyHtml(p < 1 ? from + (to - from) * e : to, ccy);
+      if (p < 1) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+    // kare atlanırsa (arka plan sekmesi vb.) rakam eski değerde kalmasın
+    setTimeout(() => { if (document.contains(el)) el.innerHTML = moneyHtml(to, ccy); }, dur + 100);
+  };
+
+  App.I = { emptyArt, ic, moneyHtml, moneyMultiHtml, COLORS, BANKS, persist, toast, mh, val, num, segVal, segHtml, activeCards, cardColor, ccyPill, accountOptions, currentStmtMonth, devirAt, limParts, hotAccounts, sharedNetTL, restructLeft, fmtTL0, rateText, chipClass, rateLine, esc, $, $$, loadDB, initTheme };
   const renderOzet = (...a) => App.I.renderOzet(...a);
   const renderKartlar = (...a) => App.I.renderKartlar(...a);
   const renderAyarlar = (...a) => App.I.renderAyarlar(...a);
@@ -462,6 +529,8 @@
   /* ================= aksiyonlar ================= */
   Object.assign(App.ACT, {
     fcMore: () => { App.fcAll = !App.fcAll; App.render(); },
+    setTheme: d => { App.setTheme(d.v); App.render(); },
+    setAccent: d => App.setAccent(d.v),
     addCard: () => openCardForm(null),
     editCard: d => openCardForm(d.card),
     cardDetail: d => openCardDetail(d.card, d.ccy),

@@ -245,7 +245,7 @@
     const heroHtml = `
         <div class="card hero-main">
           <div class="lbl">Toplam borcun (TL karşılığı)</div>
-          <div class="big">${moneyHtml(S.totalTL)}</div>
+          <div class="big" data-count="${S.totalTL}">${moneyHtml(S.totalTL)}</div>
           <div class="ccys">${ccyChips}</div>
           <div class="foot">Kesilmiş ekstrelerden kalan · ${rateLine()} · ${t.toLocaleDateString("tr-TR", { day: "numeric", month: "long", year: "numeric" })}</div>
           ${DB.shared.people.map(p => {
@@ -420,6 +420,9 @@
       : `<span class="grow"></span><button class="btn sm ghost" data-act="dashEdit">${ic("edit")} Düzenle</button>`}</div>`;
 
     el.innerHTML = `${alertsHtml}${recapHtml}${kpisHtml}${dashBar}<div class="bento ${editing ? "editing" : ""}">${bento}</div>`;
+    /* toplam borç değiştiyse (ödeme, ekstre…) eski değerden yenisine sayarak geçsin */
+    const big = el.querySelector(".hero-main .big[data-count]");
+    if (big) { const v = +big.dataset.count, from = App.heroLast; App.heroLast = v; if (from != null && Math.abs(from - v) > 0.5) App.countUp(big, from, v); }
 
     if (editing) bindDashDrag(el.querySelector(".bento"));
 

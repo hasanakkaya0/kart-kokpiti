@@ -505,6 +505,25 @@
       topCard: top && top.total > EPS ? { card: top.card, total: top.total } : null, shared };
   }
 
+  /* zamanında ödeme serisi: son ödeme günü geçmiş ekstreler, son ödeme ayına göre gruplanır; bir ayda her ekstrenin asgarisi
+     son ödeme gününe kadar ödendiyse o ay "zamanında". Seri = en yeni aydan geriye kesintisiz zamanında ay sayısı. */
+  function onTimeStreak(DB, today) {
+    const t = startOfDay(today || new Date()), byM = {};
+    DB.cards.forEach(c => accountsOf(c).forEach(ccy => ledger(DB, c.id, ccy, t).rows.forEach(r => {
+      if (!r.isCut || !(r.due < t) || !(r.amount > EPS)) return;
+      const paid = r.payments.filter(p => (p.kind || "pay") === "pay" && parseISO(p.d) <= r.due).reduce((a, p) => a + (+p.a || 0), 0);
+      const late = (r.minPay - r.restruct) - paid > 0.5;
+      const m = ymOf(r.due);
+      (byM[m] = byM[m] || { month: m, late: [] });
+      if (late) byM[m].late.push({ card: c, ccy, month: r.month });
+    })));
+    const ms = Object.keys(byM).sort().reverse();
+    let n = 0;
+    for (const m of ms) { if (byM[m].late.length) break; n++; }
+    const brk = ms[n] ? byM[ms[n]] : null;
+    return { months: n, total: ms.length, since: n ? ms[n - 1] : null, broken: brk ? { month: brk.month, late: brk.late } : null };
+  }
+
   /* eşit taksitli (anüite) ödeme: anapara, aylık oran (ondalık), taksit sayısı */
   function annuity(P, r, n) { if (!(n > 0)) return 0; if (!(r > 0)) return round2(P / n); return round2(P * r / (1 - Math.pow(1 + r, -n))); }
   /* taksitin kalan anaparası (k taksit ödendikten sonra) */
@@ -1046,7 +1065,7 @@
     seed, normalize, uid, round2, pad, isoDate, parseISO, ymOf, ymAdd, ymDiff, clampDate, dayDiff, startOfDay, monthLabel, calc,
     cardById, groupById, effectiveLimit, minRateInfo, cutDateOf, dueDateOf, nextCutDate, ledger, accountsOf,
     rateFor, toTL, carryCost, accrual, tierSetAt, DEFAULT_TIER_SETS, summary, limitUsage, monthlyTotals, instFor, instSum, instDone, installmentLoad, forecast, spendTimeline, simulatePayoff, minMonthlyNeeded, interestReport, cardStmtTL, rateInfo, tierFor, fmtRate, annuity, annuityLeft, nextPeriodMonth, pendingLoad, cardPending, planPayments,
-    myShare, entryImpact, sharedBalance, sharedCardDue, sharedOpen, interestCheck, dataCheck, yearSummary, sharedSummary, fmt, fmtPlain, fmtMulti, fmtDate
+    myShare, entryImpact, sharedBalance, sharedCardDue, sharedOpen, interestCheck, dataCheck, yearSummary, onTimeStreak, sharedSummary, fmt, fmtPlain, fmtMulti, fmtDate
   };
   if (typeof module !== "undefined" && module.exports) module.exports = API;
   else root.KT = API;

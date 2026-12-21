@@ -67,7 +67,7 @@
   function renderRaporlar() {
     const el = $("#page-raporlar"), DB = App.DB, t = App.today();
     if (!DB.cards.length || (!DB.statements.length && !DB.payments.length)) {
-      el.innerHTML = `<div class="card"><div class="empty">Rapor için önce kart ve ekstre gir. Ekstreler ve ödemeler biriktikçe borcunun seyri, faiz ve ödeme geçmişi burada aylara göre görünür.</div></div>`;
+      el.innerHTML = `<div class="card"><div class="empty">${I.emptyArt("report")}Rapor için önce kart ve ekstre gir. Ekstreler ve ödemeler biriktikçe borcunun seyri, faiz ve ödeme geçmişi burada aylara göre görünür.</div></div>`;
       return;
     }
     const months = monthRange(DB, t), nowYM = K.ymOf(t);
@@ -87,6 +87,9 @@
       ${stat(`Son ${months.length} ayda ödenen`, moneyHtml(paid12), `${paidN} ödeme`)}
       ${stat(`${t.getFullYear()} yılında faiz`, `<span class="${IY.total > 0.5 ? "bad" : ""}">${moneyHtml(IY.total)}</span>`, [IY.bank > 0.5 ? "bankadan " + K.fmt(IY.bank) : "", IY.est > 0.5 ? "tahmini " + K.fmt(IY.est) : "", IY.inst > 0.5 ? "ekstre taksiti " + K.fmt(IY.inst) : ""].filter(Boolean).join(" · ") || "faiz yok")}
       ${stat("Bu ay ödenen", moneyHtml(PM[nowYM] ? PM[nowYM].tl : 0), `${PM[nowYM] ? PM[nowYM].n : 0} ödeme`)}
+      ${(() => { const ST = K.onTimeStreak(DB, t); if (!ST.total) return "";
+        return stat("Zamanında ödeme serisi", `<span class="${ST.months ? "ok" : "warn"}">${ST.months} ay</span>`,
+          ST.months ? `${K.monthLabel(ST.since, true)}'dan beri her asgari son ödeme gününe kadar ödendi` : `${K.monthLabel(ST.broken.month, true)}: ${ST.broken.late.map(x => esc(x.card.name)).join(", ")} gecikti`); })()}
     </div>`;
 
     /* borcun seyri */

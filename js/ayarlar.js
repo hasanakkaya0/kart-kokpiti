@@ -62,6 +62,12 @@
       <div class="sec-title"><h2>Ortak limit grupları</h2><button class="btn sm soft" data-act="editGroup">+ Grup ekle</button></div>
       <div class="card">${groups || `<div class="empty">Aynı bankanın kartları tek limiti paylaşıyorsa grup oluştur — doluluk ve asgari oranı grup limitine göre hesaplanır.</div>`}</div>
 
+      <div class="sec-title"><h2>Görünüm</h2><span class="hint">bu cihaza özel</span></div>
+      <div class="card">
+        <div class="kv-line" style="border:0;padding-top:0"><span>Tema</span><span><div class="seg">${[["system", "Sistem"], ["light", "Açık"], ["dark", "Koyu"]].map(([v, n]) => `<button type="button" data-act="setTheme" data-v="${v}" class="${App.themeMode() === v ? "on" : ""}">${n}</button>`).join("")}</div></span></div>
+        <div class="kv-line"><span>Vurgu rengi</span><span class="swatches">${Object.entries(App.ACCENTS).map(([k, a]) => `<button type="button" data-act="setAccent" data-v="${k}" class="${App.accent() === k ? "on" : ""}" style="background:${a.l}" title="${a.name}" aria-label="${a.name}"></button>`).join("")}</span></div>
+      </div>
+
       <details class="sec-fold" data-fold="adv"><summary><h2>Gelişmiş: asgari ödeme ve faiz kuralları</h2><span class="hint">nadiren değişir · TCMB oranları</span></summary>
       <div class="grid g2">
         <div>
