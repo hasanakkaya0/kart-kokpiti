@@ -402,12 +402,12 @@ eq("calc harf reddi", isNaN(KT.calc("alert(1)")), true);
   DB.statements.push({ id: "a", cardId: "c2", ccy: "TRY", month: "2026-09", amount: 10000 });
   DB.payments.push({ id: "x", cardId: "c2", ccy: "TRY", d: "2026-10-01", a: 2000 });     // asgari ödendi, 8000 kalan
   const R = KT.simulatePayoff(DB, 100000, today);
-  // son ödeme (5 Eki) geçti, tamamı ödenmedi → kesimden (25 Eyl) ödemeye kadar faiz işledi, bir sonraki ekstreye gelir
-  eq("borç şimdi kapanır, işlemiş faiz sonraki ay ödenir", [R.endK, R.totalInterest], [1, KT.round2((10000 * 5 + 8000 * 11) * 3.25 / 3000 * 1.3)]);
+  // son ödeme (5 Eki) geçti, tamamı ödenmedi → son ödeme günü kalan 8.000'e kesimden (25 Eyl) ödemeye kadar faiz (26 Eyl–11 Eki, 16 gün)
+  eq("borç şimdi kapanır, işlemiş faiz sonraki ay ödenir", [R.endK, R.totalInterest], [1, KT.round2(8000 * 16 * 3.25 / 3000 * 1.3)]);
   const R2 = KT.simulatePayoff(DB, 3000, today);
   eq("3000/ay ile biter", R2.done, true);
   eq("toplam ödeme = borç + faiz", R2.totalPaid, 8000 + R2.totalInterest);
-  eq("ilk ay faizi: 25 Eyl kesimden günlük: 10.000 × 5 gün + 8.000 × 11 gün + (3.000 bugün ödendi) 5.000 × 14 gün", R2.months[1].interest, KT.round2((10000 * 5 + 8000 * 11 + 5000 * 14) * 3.25 / 3000 * 1.3));
+  eq("ilk ay faizi: son ödeme günü kalan 8.000 × 16 gün + (3.000 bugün ödendi) 5.000 × 14 gün", R2.months[1].interest, KT.round2((8000 * 16 + 5000 * 14) * 3.25 / 3000 * 1.3));
   const M = KT.simulatePayoff(DB, 0, today, { minOnly: true });
   eq("sadece asgari daha uzun sürer", M.endK > R2.endK, true);
   eq("yetmeyen tutar işaretlenir", KT.simulatePayoff(DB, 100, today).shortMonths > 0, true);
@@ -452,9 +452,9 @@ eq("calc harf reddi", isNaN(KT.calc("alert(1)")), true);
   DB.payments.push({ id: "p1", cardId: "c1", ccy: "TRY", d: "2026-08-15", a: 20000 });
   DB.payments.push({ id: "p2", cardId: "c1", ccy: "TRY", d: "2026-09-15", a: 12000 });
   const IR = KT.interestReport(DB, 2026, today);
-  eq("Eylül'e gelen faiz: 40.000 × 6 gün (9–14 Ağu) + 20.000 × 25 gün (15 Ağu–8 Eyl), %3,75/30 × 1,3", IR.perRow.b.est, 1202.5);
+  eq("Eylül'e gelen faiz: son ödemeden önce ödenen kesimden sayılır → 20.000 × 31 gün (9 Ağu–8 Eyl), %3,75/30 × 1,3", IR.perRow.b.est, 1007.5);
   eq("Ekim bankadan", IR.perRow.c.bank, 1234.56);
-  eq("yıl toplamı", IR.total, 1202.5 + 1234.56);
+  eq("yıl toplamı", IR.total, 1007.5 + 1234.56);
   DB.installments.push({ id: "x", kind: "stmt", stId: "c", principal: 9000, per: 3200, count: 3, start: "2026-09", cardId: "c1", ccy: "TRY" });
   eq("taksit faizi (Eyl+Eki billed) 2 × 200", KT.interestReport(DB, 2026, today).inst, 400);
 }
@@ -512,8 +512,8 @@ eq("calc harf reddi", isNaN(KT.calc("alert(1)")), true);
   const day = new Date(2026, 9, 20);
   let L = KT.ledger(DB, "c1", "TRY", day);
   let A = KT.accrual(DB, DB.cards[0], L, 0, day);
-  const lateExp = KT.round2((31436.09 * 6 + 1000 * 5) * 3.75 / 3000 * 1.3);
-  eq("geç kapandı: tamamı ödenmediği için kesimden itibaren: 31.436,09 × 6 gün (9–14 Eki) + 1.000 × 5 gün (15–19 Eki)", A.full, lateExp);
+  const lateExp = KT.round2(1000 * 11 * 3.75 / 3000 * 1.3);
+  eq("geç kapandı: son ödeme günü kalan 1.000'e kesimden ödemeye kadar (9–19 Eki, 11 gün)", A.full, lateExp);
   eq("kapandı, gecikme 2 gün", [A.closedLate, A.lateDays], [true, 2]);
   const nov = KT.forecast(DB, 3, day).find(m => m.month === "2026-11");
   eq("Kasım'a faiz satırı", nov.items.find(i => i.source === "interest").amount, lateExp);
@@ -526,14 +526,14 @@ eq("calc harf reddi", isNaN(KT.calc("alert(1)")), true);
   DB.payments = [{ id: "q", cardId: "c1", ccy: "TRY", d: "2026-10-15", a: 10000 }];   // asgari 12.574,44
   L = KT.ledger(DB, "c1", "TRY", day);
   A = KT.accrual(DB, DB.cards[0], L, 0, day);
-  // 9–14 Eki tüm borç, 15–18 Eki ödeme sonrası kalan (akdi), 19 Eki–8 Kas asgari eksiği gecikme oranıyla
-  const pre = 31436.09 * 6 + 21436.09 * 4, lateDay = 2574.44 * 4.05 + (21436.09 - 2574.44) * 3.75;
+  // 9–18 Eki son ödeme günü kalan (akdi, 15 Eki'deki ödeme kesimden sayılır), 19 Eki–8 Kas asgari eksiği gecikme oranıyla
+  const pre = 21436.09 * 10, lateDay = 2574.44 * 4.05 + (21436.09 - 2574.44) * 3.75;
   eq("kısmi + asgari altı: kesime kadar", A.full, KT.round2((pre * 3.75 + lateDay * 21) / 3000 * 1.3));
   eq("bugüne kadar (20 Eki)", A.sofar, KT.round2((pre * 3.75 + lateDay * 2) / 3000 * 1.3));
   eq("son ödeme geçti → kesin", A.provisional, false);
   // son ödeme gelmeden: "tamamı ödenmezse" hesabı (provisional), tamamı ödenirse 0
   A = KT.accrual(DB, DB.cards[0], KT.ledger(DB, "c1", "TRY", new Date(2026, 9, 16)), 0, new Date(2026, 9, 16));
-  eq("son ödemeden önce: şimdiye kadar biriken, koşullu", [A.provisional, A.sofar], [true, KT.round2((31436.09 * 6 + 21436.09 * 2) * 3.75 / 3000 * 1.3)]);
+  eq("son ödemeden önce: şimdiye kadar biriken, koşullu", [A.provisional, A.sofar], [true, KT.round2(21436.09 * 8 * 3.75 / 3000 * 1.3)]);
   DB.payments.push({ id: "q2", cardId: "c1", ccy: "TRY", d: "2026-10-18", a: 21436.09 });
   eq("son ödeme günü kalanı da ödenirse faiz yok", KT.accrual(DB, DB.cards[0], KT.ledger(DB, "c1", "TRY", day), 0, day).full, 0);
 }
@@ -561,6 +561,16 @@ eq("calc harf reddi", isNaN(KT.calc("alert(1)")), true);
   DB.cards[0].ccys = ["TRY", "USD"];
   delete DB.rates["2026-09"]; DB.rates["2026-10"] = { EUR: 55 };
   eq("hiç USD kuru yok → bad", KT.dataCheck(DB, day)[0].level, "bad");
+}
+
+/* faiz oranı güne göre: dönem içinde yeni kademe dönemi başlarsa o günden itibaren yeni oran */
+{
+  const DB = base(), day = new Date(2026, 11, 20);
+  DB.settings.tierSets = [{ from: null, tiers: [{ max: null, akt: 3, gec: 3.3 }] }, { from: "2026-11-01", tiers: [{ max: null, akt: 2, gec: 2.3 }] }];
+  DB.statements.push({ id: "r1", cardId: "c1", ccy: "TRY", month: "2026-10", amount: 10000 });   // kesim 8 Eki, son ödeme 18 Eki, sonraki kesim 8 Kas
+  DB.payments.push({ id: "r2", cardId: "c1", ccy: "TRY", d: "2026-10-18", a: 4000 });
+  const A = KT.accrual(DB, DB.cards[0], KT.ledger(DB, "c1", "TRY", day), 0, day);
+  eq("9–31 Eki %3, 1–8 Kas %2, taban 6.000", A.full, KT.round2(6000 * (23 * 3 + 8 * 2) / 3000 * 1.3));
 }
 
 console.log(`\n${pass} geçti, ${fail} kaldı`);

@@ -58,7 +58,7 @@ js/raporlar.js      Reports: debt trend, monthly interest, payment history
 js/ayarlar.js       Settings, exchange-rate fetching, shared-limit groups
 js/shared.js        Shared expenses
 js/io.js            import / export (Excel, JSON, legacy data), sample data
-tests/core.test.js  node tests/core.test.js  -> 166 tests
+tests/core.test.js  node tests/core.test.js  -> 167 tests
 eslint.config.mjs   npx --yes eslint js  -> development lint (not needed to run the app)
 ```
 
@@ -75,8 +75,9 @@ account uses the card's TL + foreign total). The table is dated: each statement 
 below 30,000 TL 3.25% · 30,000–180,000 TL 3.75% · above 4.25%; from 1 Dec 2026 3.08% · 3.58% · 4.08%; late +0.30), multiplied by taxes
 (KKDF 15% + BSMV 15% = x1.30). Tiers and their start dates are editable in Settings, and a card can use a manual rate. Projections do not compound interest on interest.
 
-**Day-by-day interest.** If the statement balance is paid in full by the due date, there is no interest. Otherwise interest accrues from the day after the statement date
-until the next statement date on each day's unpaid balance (monthly rate / 30), so earlier payments lower it; after the due date the unpaid part of the minimum gets the late rate.
+**Day-by-day interest.** If the statement balance is paid in full by the due date, there is no interest. Otherwise, as banks do, payments made by the due date count as of the statement date:
+interest accrues from the day after the statement date until the next statement date (monthly rate / 30) on the amount still unpaid at the due date,
+and payments after the due date lower it from that day on. The rate is applied per day, so a new rate period that starts mid-cycle takes effect from its start date; after the due date the unpaid part of the minimum gets the late rate.
 The interest lands on the next statement. Before the due date the app shows it as conditional ("if not paid in full"). The payoff plan uses the same rule.
 
 **Limit.** Used limit = current debt + period spending + all remaining installments + pending authorizations; foreign-currency amounts are converted at the current rate.

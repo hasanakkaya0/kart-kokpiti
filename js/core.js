@@ -357,12 +357,17 @@
     let bal = r.amount - r.restruct, gap = r.minPay - r.restruct, i = 0;
     const take = until => { while (i < mv.length && mv[i].d <= until) { const m = mv[i++]; bal += sign(m) * m.a; if (m.k === "pay") gap -= m.a; } };
     take(r.cut);
+    // bankalar gibi: son ödeme gününe kadar yapılan ödemeler kesim gününde yapılmış sayılır (faiz, son ödeme günü kalan
+    // tutara kesimin ertesinden işler); sonraki ödemeler o günün bakiyesini düşürür. Oran güne göre: dönem içinde yeni
+    // kademe dönemi başlarsa o günden itibaren yeni oran.
+    const tierAt = ri.auto ? (d => tierFor(DB, ri.base, d).tier) : null;
     let sum = 0, sofar = 0, gapAtDue = 0;
     for (let d = new Date(r.cut.getFullYear(), r.cut.getMonth(), r.cut.getDate() + 1); d <= nextCut; d = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1)) {
       take(d);
-      const b = Math.max(0, bal), g = d > r.due ? Math.min(Math.max(0, gap), b) : 0;
+      const b = d <= r.due ? B : Math.max(0, bal), g = d > r.due ? Math.min(Math.max(0, gap), b) : 0;
       if (+d === +r.due) gapAtDue = Math.min(Math.max(0, gap), b);
-      const v = ((b - g) * ri.akt + g * ri.gec) / 100 / 30 * ri.tax;
+      const tr = tierAt ? tierAt(d) : ri;
+      const v = ((b - g) * tr.akt + g * tr.gec) / 100 / 30 * ri.tax;
       sum += v; if (d <= t) sofar += v;
     }
     const after = mv.filter(m => m.d > r.due);
@@ -807,7 +812,6 @@
         a.bal = a.stmt;
         a.minGap = round2(a.stmt * a.mr);
       });
-      acc.forEach(a => { a.bal0 = a.bal; a.int0 = a.int; });
       let bud = opts.minOnly ? Infinity : monthly + ((opts.extra && opts.extra[k]) || 0);
       let pay = 0, minNeed = 0;
       const paid = new Map();
@@ -843,10 +847,11 @@
         }
         if (a.bal <= EPS) { a.pendInt = 0; return; }   // son ödemede tamamı ödendi → faiz yok
         const D = monthDates(a, k), ri = riOf(a, k);
-        const b0 = Math.max(0, a.bal0 - a.int0), b1 = Math.max(0, a.bal - a.int);   // faize faiz işlemez
+        // son ödeme günündeki ödeme kesimden itibaren sayılır (accrual ile aynı kural): tüm dönem ödeme sonrası bakiyeye
+        const b1 = Math.max(0, a.bal - a.int);   // faize faiz işlemez
         const dCD = Math.max(1, dayDiff(D.cut, D.due)), dDN = Math.max(0, dayDiff(D.due, D.next));
         const g = Math.min(Math.max(0, a.minGap), b1);
-        a.pendInt = round2(((b0 * (dCD - 1) + b1 * (dDN + 1)) * ri.akt + g * dDN * (ri.gec - ri.akt)) / 100 / 30 * ri.tax);
+        a.pendInt = round2((b1 * (dCD + dDN) * ri.akt + g * dDN * (ri.gec - ri.akt)) / 100 / 30 * ri.tax);
       });
       acc.forEach(a => { if (a.bal <= EPS && a.pendInt <= EPS && k >= a.lastK) { if (a.paidOff == null) a.paidOff = k; } else a.paidOff = null; });
       const debtEnd = round2(acc.reduce((s2, a) => s2 + a.bal, 0));
