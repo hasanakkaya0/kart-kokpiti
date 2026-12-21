@@ -122,11 +122,27 @@
           <div class="r"><div class="amt" style="font-size:16px">${moneyHtml(+p.a || 0, p.ccy)}</div></div></div>`;
       }).join("")}</div></div>` : "";
 
+    /* bankanın faizi ↔ uygulamanın tahmini */
+    const IC = K.interestCheck(DB, t).filter(r => r.month >= months[0]);
+    const icHtml = IC.length ? (() => {
+      const sb = IC.reduce((a, r) => a + (K.toTL(DB, r.bank, r.ccy, r.month) || 0), 0), se = IC.reduce((a, r) => a + (K.toTL(DB, r.est, r.ccy, r.month) || 0), 0);
+      const d = sb - se;
+      return `<div class="sec-title"><h2>Bankanın faizi ve tahmin</h2><span class="hint">${IC.length} ekstre · toplamda ${Math.abs(d) < 0.5 ? "aynı" : `tahmin ${K.fmt(Math.abs(d))} ${d < 0 ? "fazla" : "az"}`}</span></div>
+      <div class="card"><div class="list">${IC.map(r => {
+        const big = Math.abs(r.diff) > Math.max(1, r.bank * 0.1);
+        return `<div class="item" style="--bank:${cardColor(r.card)}"><span class="bar"></span>
+          <div><div class="t">${esc(r.card.name)}${r.ccy !== "TRY" ? ` <span class="pill">${r.ccy}</span>` : ""}</div><div class="m">${K.monthLabel(r.month)} ekstresi · tahmin ${K.fmt(r.est, r.ccy)} · <span class="${big ? "warn" : "faint"}">${Math.abs(r.diff) < 0.005 ? "fark yok" : "fark " + (r.diff > 0 ? "+" : "−") + K.fmt(Math.abs(r.diff), r.ccy)}</span></div></div>
+          <div class="r"><div class="amt" style="font-size:16px">${moneyHtml(r.bank, r.ccy)}</div></div></div>`;
+      }).join("")}</div>
+      <div class="faint" style="font-size:12px;margin-top:var(--s2)">Bankanın ekstreye yazdığı faiz girilmiş ekstreler. Fark = banka − tahmin; %10'dan büyük farklar turuncu.</div></div>`;
+    })() : "";
+
     el.innerHTML = `
       <div style="margin-bottom:var(--s4)"><h2 style="font-size:22px">Raporlar</h2><div class="muted" style="font-size:14px">${K.monthLabel(months[0])} – ${K.monthLabel(nowYM)}</div></div>
       ${statsHtml}
       ${debtHtml}
       <div class="grid g2" style="margin-top:0">${intHtml}${payHtml}</div>
+      ${icHtml}
       ${lastHtml}
     `;
   }

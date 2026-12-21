@@ -538,5 +538,30 @@ eq("calc harf reddi", isNaN(KT.calc("alert(1)")), true);
   eq("son ödeme günü kalanı da ödenirse faiz yok", KT.accrual(DB, DB.cards[0], KT.ledger(DB, "c1", "TRY", day), 0, day).full, 0);
 }
 
+/* veri kontrolü ve banka faizi karşılaştırması */
+{
+  const DB = base(), day = new Date(2026, 11, 20);
+  DB.cards = [DB.cards[1]];                        // Genç: kesim 25, yalnızca TL
+  DB.statements.push({ id: "a1", cardId: "c2", ccy: "TRY", month: "2026-08", amount: 5000 });
+  DB.statements.push({ id: "a2", cardId: "c2", ccy: "TRY", month: "2026-10", amount: 6000 });   // Eylül yok, 5000 devrediyor
+  let D = KT.dataCheck(DB, day);
+  eq("eksik ekstre yakalanır", D.some(x => /Eylül 2026 ekstresi girilmemiş/.test(x.text)), true);
+  DB.statements.push({ id: "a3", cardId: "c2", ccy: "TRY", month: "2026-09", amount: 4000 });   // devir 5000'den az
+  D = KT.dataCheck(DB, day);
+  eq("ay atlanmayınca eksik ekstre yok", D.some(x => /ekstresi girilmemiş/.test(x.text)), false);
+  eq("toplam devirden az → uyarı", D.some(x => /Eylül 2026: ekstre toplamı/.test(x.text)), true);
+  DB.statements.find(s => s.id === "a3").amount = 5100;
+  DB.statements.find(s => s.id === "a3").interest = 180;                                         // faiz 180 > yeni 100
+  D = KT.dataCheck(DB, day);
+  eq("faiz yeni tutardan büyük → fark 80", D.some(x => /faiz \(₺180,00\).*₺80,00/.test(x.text)), true);
+  const IC = KT.interestCheck(DB, day);
+  eq("karşılaştırmada yalnızca bankanın faizi olan ekstre", IC.map(r => r.month), ["2026-09"]);
+  eq("karşılaştırma farkı = banka − tahmin", IC[0].diff, KT.round2(180 - IC[0].est));
+  DB.statements.push({ id: "u1", cardId: "c2", ccy: "USD", month: "2026-10", amount: 10 });
+  DB.cards[0].ccys = ["TRY", "USD"];
+  delete DB.rates["2026-09"]; DB.rates["2026-10"] = { EUR: 55 };
+  eq("hiç USD kuru yok → bad", KT.dataCheck(DB, day)[0].level, "bad");
+}
+
 console.log(`\n${pass} geçti, ${fail} kaldı`);
 process.exit(fail ? 1 : 0);

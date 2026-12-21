@@ -35,6 +35,7 @@
       <div class="card">
         <div class="kv-line"><span>Son yedek</span><span class="num">${DB.meta.lastBackup ? K.fmtDate(DB.meta.lastBackup, true) : "hiç alınmadı"}</span></div>
         <div class="kv-line"><span>Kayıtlar</span><span class="num">${DB.cards.length} kart · ${DB.statements.length} ekstre · ${DB.payments.length} ödeme · ${DB.shared.entries.length} ortak harcama</span></div>
+        ${(() => { const D = K.dataCheck(DB, t), w = D.filter(x => x.level !== "info").length; return `<div class="kv-line"><span>Veri kontrolü</span><span>${w ? `<span class="warn">${ic("soon")} ${w} uyarı</span>` : `<span class="ok">${ic("ok")} sorun yok</span>`}${D.length ? ` · <button class="linkbtn" data-act="dataCheck">${w ? "göster" : "notlar (" + D.length + ")"}</button>` : ""}</span></div>`; })()}
         <div class="btnrow">
           <button class="btn" data-act="exportJSON">${ic("save")} Yedek indir (JSON)</button>
           <button class="btn ghost" data-act="importJSON">${ic("upload")} Yedek yükle / eski uygulama verisi</button>
@@ -185,6 +186,19 @@
     };
     const d = $("#gDel"); if (d) d.onclick = () => { const s = App.snap(); DB.cards.forEach(c => { if (c.groupId === g.id) c.groupId = null; }); DB.groups = DB.groups.filter(x => x.id !== g.id); App.closeModal(); App.commit("Grup silindi", s); };
   }
+
+  /* veri kontrolü penceresi: K.dataCheck sonuçları */
+  function openDataCheck() {
+    const DB = App.DB, D = K.dataCheck(DB, App.today());
+    const icn = { bad: "late", warn: "soon", info: "info" };
+    App.modal(`${mh("Veri kontrolü")}
+      <div class="muted" style="font-size:14px">Hesapları bozabilecek eksik ya da tutmayan kayıtlar. Bunlar kendiliğinden düzeltilmez; ilgili ekstreyi ya da ödemeyi kontrol et.</div>
+      ${D.length ? `<div class="list" style="margin-top:var(--s3)">${D.map(x => { const c = x.cardId && K.cardById(DB, x.cardId);
+        return `<div class="item"${c ? ` style="--bank:${cardColor(c)}"` : ""}><span class="bar"></span><div><div class="m" style="color:var(--ink)"><span class="${x.level}">${ic(icn[x.level])}</span> ${esc(x.text)}</div></div></div>`; }).join("")}</div>`
+        : `<div class="empty" style="margin-top:var(--s3)">${ic("ok")} Sorun bulunmadı.</div>`}
+      <div class="btnrow"><button class="btn ghost" data-close>Kapat</button></div>`);
+  }
+  Object.assign(App.ACT, { dataCheck: () => openDataCheck() });
 
   Object.assign(I, { renderAyarlar, neededCcys, fetchRates, openGroupForm });
 })();

@@ -23,18 +23,38 @@
     try { raw = localStorage.getItem(STORE_KEY); } catch (e) { App.storageMode = "memory"; }
     try { App.DB = K.normalize(raw ? JSON.parse(raw) : null); }
     catch (e) { App.DB = K.seed(); toast("Kayıtlı veri okunamadı — boş başlatıldı"); }
+    saved = JSON.stringify(App.DB); hist = [];
   }
   function persist() {
     try { localStorage.setItem(STORE_KEY, JSON.stringify(App.DB)); App.storageMode = "browser"; }
     catch (e) { App.storageMode = "memory"; }
   }
+  /* geri alma geçmişi: her commit'ten önceki hâl (yalnızca bu oturumda, sayfa yenilenince sıfırlanır) */
+  const HIST_MAX = 30;
+  let hist = [], saved = null, undoing = false;
   /* değişiklik sonrası: kaydet + yeniden çiz + bildir */
   App.commit = function (msg, undoSnap) {
+    const now = JSON.stringify(App.DB);
+    if (!undoing && saved != null && now !== saved) { hist.push({ s: saved, msg: msg || "" }); if (hist.length > HIST_MAX) hist.shift(); }
+    saved = now;
     persist(); App.render();
-    if (msg) toast(msg, undoSnap ? { label: "Geri al", fn: () => { App.DB = K.normalize(JSON.parse(undoSnap)); persist(); App.render(); toast("Geri alındı"); } } : null);
+    if (msg) toast(msg, undoSnap ? { label: "Geri al", fn: () => restoreSnap(undoSnap, "Geri alındı") } : null);
+  };
+  /* App.commit üzerinden geri yükle: senkron sarmalayıcısı değişikliği buluta da gönderir */
+  function restoreSnap(json, msg) {
+    App.DB = K.normalize(JSON.parse(json));
+    undoing = true;
+    try { App.commit(msg); } finally { undoing = false; }
+  }
+  App.undo = function () {
+    const cur = JSON.stringify(App.DB);
+    let h; while ((h = hist.pop()) && h.s === cur);   // "Geri al" düğmesiyle zaten dönülmüş adımları atla
+    if (!h) { toast("Geri alınacak değişiklik yok"); return; }
+    restoreSnap(h.s, "Geri alındı" + (h.msg ? ": " + h.msg : ""));
   };
   App.snap = () => JSON.stringify(App.DB);
-  App.replaceDB = function (db, msg) { App.DB = K.normalize(db); App.commit(msg); };
+  /* toptan değişim (yedek yükleme, örnek veri, diğer cihazdan senkron): eski geçmişe dönülmez */
+  App.replaceDB = function (db, msg) { App.DB = K.normalize(db); hist = []; saved = null; App.commit(msg); saved = JSON.stringify(App.DB); };
 
   /* ---------------- bildirim ---------------- */
   let toastTimer = null;
@@ -483,6 +503,7 @@
       <div class="keys">
         <h4>Her yerde (bir kutuya yazmıyorken)</h4>
         ${SHORTCUTS.map(([k, d]) => `<span class="k">${k.split(" – ").map(x => `<kbd>${x}</kbd>`).join("–")}</span><span>${d}</span>`).join("")}
+        <span class="k"><kbd>Ctrl</kbd>+<kbd>Z</kbd></span><span>Son değişikliği geri al (art arda basınca bir önceki, en fazla 30 adım)</span>
         <h4>Pencerelerde</h4>
         <span class="k"><kbd>Enter</kbd></span><span>Kaydet (ana buton)</span>
         <span class="k"><kbd>Enter</kbd></span><span>Toplu ekstre / dönem içi ekranında: sonraki karta geç, sonda kaydet</span>
@@ -516,6 +537,7 @@
       if (typing) tgt.blur();
       return;
     }
+    if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && (e.key === "z" || e.key === "Z") && !typing && !modalOpen) { e.preventDefault(); App.undo(); return; }
     if (e.key === "Tab" && modalOpen) {             // odak pencere içinde dönsün
       const f = focusables(m); if (!f.length) return;
       const i = f.indexOf(document.activeElement);

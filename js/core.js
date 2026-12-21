@@ -412,6 +412,61 @@
     return { year, bank: round2(bank), est: round2(est), inst: round2(inst), accruing: round2(accruing), accruingSoft: round2(accruingSoft), total: round2(bank + est + inst), byCard: list, perRow };
   }
 
+  /* bankanın ekstreye yazdığı faiz ↔ uygulamanın tahmini, ekstre başına (yeniden eskiye) */
+  function interestCheck(DB, today) {
+    const t = startOfDay(today || new Date()), pr = interestReport(DB, t.getFullYear(), t).perRow, out = [];
+    DB.cards.forEach(c => accountsOf(c).forEach(ccy => ledger(DB, c.id, ccy, t).rows.forEach(r => {
+      const p = r.isCut && pr[r.id]; if (!p || p.bank == null) return;
+      const est = round2(p.est || 0);
+      out.push({ card: c, ccy, month: r.month, bank: p.bank, est, diff: round2(p.bank - est) });
+    })));
+    return out.sort((a, b) => a.month < b.month ? 1 : a.month > b.month ? -1 : (a.card.name || "").localeCompare(b.card.name || ""));
+  }
+
+  /* veri kontrolü: eksik kur, eksik ekstre, tutmayan devir, kartsız ortak harcama.
+     { level: "bad"|"warn"|"info", cardId, text } — yalnızca hesaplamayı etkileyebilecek şeyler */
+  function dataCheck(DB, today) {
+    const t = startOfDay(today || new Date()), pr = interestReport(DB, t.getFullYear(), t).perRow, out = [];
+    const add = (level, cardId, text) => out.push({ level, cardId, text });
+    // kur: o aydan önce hiç kur yoksa sonraki ayın kuru kullanılıyor (TL karşılığı tahmini)
+    const need = {};
+    const mark = (m, ccy) => { if (ccy && ccy !== "TRY" && m) (need[ccy] = need[ccy] || new Set()).add(m); };
+    DB.statements.forEach(s => mark(s.month, s.ccy));
+    DB.payments.forEach(p => mark(p.d && p.d.slice(0, 7), p.ccy));
+    Object.keys(need).forEach(ccy => {
+      const keys = Object.keys(DB.rates).filter(k => DB.rates[k] && DB.rates[k][ccy] > 0).sort();
+      const ms = [...need[ccy]].sort();
+      if (!keys.length) { add("bad", null, `${CCY_NAME[ccy] || ccy} kuru hiç girilmemiş: ${ccy} borçları TL toplamlarına girmiyor.`); return; }
+      const early = ms.filter(m => m < keys[0]);
+      if (early.length) add("warn", null, `${early.map(m => monthLabel(m)).join(", ")} için ${ccy} kuru yok; ${monthLabel(keys[0])} kuru kullanılıyor.`);
+    });
+    DB.cards.forEach(c => accountsOf(c).forEach(ccy => {
+      const rows = ledger(DB, c.id, ccy, t).rows.filter(r => r.isCut);
+      const nm = c.name + (accountsOf(c).length > 1 ? " " + ccy : "");
+      rows.forEach((r, i) => {
+        const prev = i > 0 ? rows[i - 1] : null;
+        // eksik ekstre: arada ay atlanmış ve önceki ekstreden borç devrediyor
+        if (prev && ymDiff(prev.month, r.month) > 1 && prev.rem > EPS) {
+          const miss = []; for (let m = ymAdd(prev.month, 1); m < r.month; m = ymAdd(m, 1)) miss.push(monthLabel(m));
+          add("warn", c.id, `${nm}: ${miss.join(", ")} ekstresi girilmemiş, ${monthLabel(prev.month)}'dan ${fmt(prev.rem, ccy)} devir var.`);
+        }
+        if (r.basis !== "total" || !prev) return;
+        // tutmayan devir: bankanın toplamı uygulamanın devrinden az
+        if (r.fresh < -EPS) add("warn", c.id, `${nm} ${monthLabel(r.month)}: ekstre toplamı (${fmt(r.amount, ccy)}) devirden (${fmt(r.devirIn, ccy)}) ${fmt(-r.fresh, ccy)} az. Önceki dönemde girilmemiş bir ödeme ya da iade olabilir.`);
+        // bankanın faizi yeni tutardan büyük: aynı türden bir eksik
+        const p = pr[r.id];
+        if (r.fresh >= -EPS && p && p.bank != null && p.bank > r.fresh + 0.5) add("warn", c.id, `${nm} ${monthLabel(r.month)}: bankanın yazdığı faiz (${fmt(p.bank, ccy)}) bu ekstredeki yeni tutardan (${fmt(Math.max(0, r.fresh), ccy)}) büyük. Önceki dönemden ${fmt(p.bank - Math.max(0, r.fresh), ccy)} tutarında bir iade, alacak ya da döviz çevirme farkı eksik olabilir.`);
+      });
+    }));
+    // kartsız açık ortak harcama (ödeme günü tahmin ediliyor)
+    (DB.shared && DB.shared.people || []).forEach(pp => {
+      const n = sharedOpen(DB, pp.id).rows.filter(r => !r.e.cardId && r.e.paidBy !== "them" && Math.abs(r.open) > EPS).length;
+      if (n) add("info", null, `${pp.name}: ${n} açık ortak harcamada kart seçilmemiş; ödeme günü en çok kullandığın kartın döngüsüne göre tahmin ediliyor.`);
+    });
+    const order = { bad: 0, warn: 1, info: 2 };
+    return out.sort((a, b) => order[a.level] - order[b.level]);
+  }
+
   /* eşit taksitli (anüite) ödeme: anapara, aylık oran (ondalık), taksit sayısı */
   function annuity(P, r, n) { if (!(n > 0)) return 0; if (!(r > 0)) return round2(P / n); return round2(P * r / (1 - Math.pow(1 + r, -n))); }
   /* taksitin kalan anaparası (k taksit ödendikten sonra) */
@@ -939,7 +994,7 @@
     seed, normalize, uid, round2, pad, isoDate, parseISO, ymOf, ymAdd, ymDiff, clampDate, dayDiff, startOfDay, monthLabel, calc,
     cardById, groupById, effectiveLimit, minRateInfo, cutDateOf, dueDateOf, nextCutDate, ledger, accountsOf,
     rateFor, toTL, carryCost, accrual, tierSetAt, DEFAULT_TIER_SETS, summary, limitUsage, monthlyTotals, instFor, instSum, instDone, installmentLoad, forecast, spendTimeline, simulatePayoff, minMonthlyNeeded, interestReport, cardStmtTL, rateInfo, tierFor, fmtRate, annuity, annuityLeft, nextPeriodMonth, pendingLoad, cardPending, planPayments,
-    myShare, entryImpact, sharedBalance, sharedCardDue, sharedOpen, sharedSummary, fmt, fmtPlain, fmtMulti, fmtDate
+    myShare, entryImpact, sharedBalance, sharedCardDue, sharedOpen, interestCheck, dataCheck, sharedSummary, fmt, fmtPlain, fmtMulti, fmtDate
   };
   if (typeof module !== "undefined" && module.exports) module.exports = API;
   else root.KT = API;
