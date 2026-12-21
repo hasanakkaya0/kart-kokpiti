@@ -128,7 +128,8 @@
           ${open ? `<button class="btn sm${late || openKeys[0] === k ? "" : " soft"}" data-act="shSettleGroup" data-due="${k}">${ic("ok")} Hesaplaştık</button>` : ""}</div>
         <div class="list">${rs.slice().reverse().map(entRow).join("")}${(setsAt[k] || []).map(setRow).join("")}</div></div>`;
     };
-    const listHtml = openKeys.map(k => groupHtml(k, true)).join("")
+    const listHtml = (openKeys.length ? `<div class="sec-title"><h2>Açık ödeme günleri</h2><span class="hint">${openKeys.length} ödeme günü</span></div>` : "")
+      + openKeys.map(k => groupHtml(k, true)).join("")
       + (closedKeys.length || unplaced.length ? `<details class="sec-fold" data-fold="shClosed"><summary><h2>Kapananlar</h2><span class="hint">${closedKeys.length} ödeme günü${unplaced.length ? " · " + unplaced.length + " eşleşmeyen ödeme" : ""}</span></summary>
         ${closedKeys.map(k => groupHtml(k, false)).join("")}${unplaced.length ? `<div class="sh-group"><div class="sh-gh"><div><div class="sh-gd">Harcamaya eşleşmeyen ödemeler</div><div class="m">fazla ödeme ya da harcaması silinmiş</div></div></div><div class="list">${unplaced.map(setRow).join("")}</div></div>` : ""}</details>` : "");
 

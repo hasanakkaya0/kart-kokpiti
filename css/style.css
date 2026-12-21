@@ -128,6 +128,9 @@ section.page{display:none} section.page.active{display:block}
 .chip.paid,.chip.closed,.chip.minok{background:var(--ok-soft);color:var(--ok)}
 .chip.carry,.chip.carried{background:var(--info-soft);color:var(--info)}
 .chip.future{background:var(--surface-2);color:var(--ink-3);border:1px dashed var(--line-2)}
+/* koyu tema: rozet zemini kart zeminine çok yakın, kendi renginde ince kenar ayırır */
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .chip:not(.future):not(.new),:root:not([data-theme="light"]) .pill{box-shadow:inset 0 0 0 1px color-mix(in srgb,currentColor 30%,transparent)}}
+:root[data-theme="dark"] .chip:not(.future):not(.new),:root[data-theme="dark"] .pill{box-shadow:inset 0 0 0 1px color-mix(in srgb,currentColor 30%,transparent)}
 
 .progress{height:6px;border-radius:99px;background:var(--surface-2);overflow:hidden}
 .progress > i{display:block;height:100%;border-radius:99px;background:var(--accent);transition:width .3s}
@@ -370,7 +373,7 @@ body:has(.modal-bg.open){overflow:hidden}
 .person-tabs .iconbtn:hover{color:var(--ink);border-color:var(--line-2)}
 .bal-hero{display:flex;justify-content:space-between;align-items:center;gap:var(--s4);flex-wrap:wrap}
 .bal-hero .who{font-size:13px;font-weight:600;color:var(--ink-2)}
-.bal-hero .v{font-size:28px;font-weight:750;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.bal-hero .v{font-size:24px;font-weight:750;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
 .bal-hero .s{font-size:13px;color:var(--ink-3)}
 .trip-chips{display:flex;gap:var(--s2);overflow-x:auto;padding-bottom:var(--s1);margin:var(--s4) 0 var(--s1);scrollbar-width:thin}
 .trip-chips button{flex:none;border:1px solid var(--line-2);background:var(--surface);border-radius:999px;padding:7px 13px;font-size:13px;font-weight:600;color:var(--ink-2)}
@@ -517,6 +520,16 @@ kbd{display:inline-block;min-width:22px;padding:2px 7px;border:1px solid var(--l
 .spendtag{background:rgba(255,255,255,.22);padding:1px 7px;border-radius:7px;font-size:11px;font-weight:650}
 .trow.tiers{grid-template-columns:1.7fr .7fr .7fr}
 .trow.tiers span{font-size:13.5px;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.trow .tc{display:contents}
+.trow .tc::before{display:none}
+@media (max-width:620px){
+  .trow.head{display:none}
+  .trow,.trow.tiers{grid-template-columns:1fr 1fr;gap:var(--s2) var(--s3);padding:var(--s3);border:1px solid var(--line);border-radius:12px;margin-top:var(--s2)}
+  .trow:first-child{border-top:1px solid var(--line)}
+  .trow > span:first-child{grid-column:1/-1}
+  .trow .tc{display:flex;flex-direction:column;gap:var(--s1);min-width:0}
+  .trow .tc::before{display:block;content:attr(data-l);font-size:12px;font-weight:650;color:var(--ink-3)}
+}
 .po-figs{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:16px}
 .po-figs>div{background:var(--surface-2);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:2px;min-width:0}
 .po-figs small{font-size:12px;color:var(--ink-3)}
