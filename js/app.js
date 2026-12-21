@@ -628,5 +628,7 @@
     App.setTab(["ozet", "kartlar", "ortak", "raporlar", "ayarlar"].includes(t) ? t : "ozet");
     if (App.storageMode !== "browser") toast("Tarayıcı kaydı kapalı — çıkmadan önce yedek indir!");
     setTimeout(() => fetchRates({ auto: true }), 800);   // bu ayın eksik € / $ kuru varsa sessizce çek
+    // ana ekrana eklenince çevrimdışı açılış (sw.js, ağ öncelikli); dosyadan açılınca (file://) kaydolmaz
+    if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol)) navigator.serviceWorker.register("sw.js").catch(() => { });
   };
 })();

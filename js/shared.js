@@ -125,7 +125,7 @@
       return `<div class="sh-group${open ? " open" : ""}">
         <div class="sh-gh"><div><div class="sh-gd">${k ? K.fmtDate(k, true) : "Tarihsiz"}${late ? ' <span class="chip bad">günü geçti</span>' : ""}</div>
           <div class="m">${what} · ${rs.length} harcama</div></div>
-          ${open ? `<button class="btn sm${late || openKeys[0] === k ? "" : " soft"}" data-act="shSettleGroup" data-due="${k}">${ic("ok")} Hesaplaştık</button>` : ""}</div>
+          ${open ? `<div class="btnrow" style="margin:0">${rs.some(r => r.open > K.EPS) ? `<button class="iconbtn" data-act="shMsgGroup" data-due="${k}" title="${esc(p.name)} için hazır mesaj (paylaş / kopyala)">${ic("share")}</button>` : ""}<button class="btn sm${late || openKeys[0] === k ? "" : " soft"}" data-act="shSettleGroup" data-due="${k}">${ic("ok")} Hesaplaştık</button></div>` : ""}</div>
         <div class="list">${rs.slice().reverse().map(entRow).join("")}${(setsAt[k] || []).map(setRow).join("")}</div></div>`;
     };
     const listHtml = (openKeys.length ? `<div class="sec-title"><h2>Açık ödeme günleri</h2><span class="hint">${openKeys.length} ödeme günü</span></div>` : "")
@@ -411,6 +411,30 @@
     });
     return L.join("\n");
   }
+  /* bir ödeme günü grubunun karşı tarafa gönderilecek kısa mesajı: o güne düşen açık paylar */
+  function buildDueMessage(p, due, rows) {
+    const fmtD = d => K.fmtDate(d, true);
+    const owe = rows.filter(r => r.open > K.EPS), mine = rows.filter(r => r.open < -K.EPS);
+    const sum = list => { const s = {}; list.forEach(r => { s[r.e.ccy] = K.round2((s[r.e.ccy] || 0) + Math.abs(r.open)); }); return s; };
+    const line = r => `• ${K.fmtDate(r.e.d)} · ${r.e.place || r.e.cat || "Harcama"} · ${K.fmt(r.e.amount, r.e.ccy)} → ${Math.abs(r.open - r.impact) > K.EPS ? "kalan " : "payın "}${K.fmt(Math.abs(r.open), r.e.ccy)}`;
+    const L = [`Selam ${p.name}, ${fmtD(due)} ödemesi: ${K.fmtMulti(sum(owe))}`, ""];
+    owe.forEach(r => L.push(line(r)));
+    if (mine.length) {
+      L.push("", `Senin ödediklerinden benim payım (düşülebilir): ${K.fmtMulti(sum(mine))}`);
+      mine.forEach(r => L.push(line(r).replace("payın", "benim payım")));
+    }
+    return L.join("\n");
+  }
+  async function sendDueMessage(due) {
+    const p = currentPerson(); if (!p) return;
+    const tr = App.sh.trip, inTrip = e => tr === "all" || (tr === "none" ? !e.tripId : e.tripId === tr);
+    const rows = K.sharedOpen(App.DB, p.id).rows.filter(r => r.due === due && inTrip(r.e));
+    const txt = buildDueMessage(p, due, rows);
+    // telefonda paylaş menüsü (WhatsApp vb.), masaüstünde panoya kopyala
+    if (navigator.share && matchMedia("(pointer:coarse)").matches) { navigator.share({ text: txt }).catch(() => { }); return; }
+    try { await navigator.clipboard.writeText(txt); App.toast("Mesaj kopyalandı — WhatsApp'a yapıştırabilirsin"); }
+    catch (e) { App.modal(`${App.mh("Mesaj")}<div class="share-box">${esc(txt)}</div><div class="btnrow"><button class="btn ghost" data-close>Kapat</button></div>`); }
+  }
   function openShare(trip) {
     const p = currentPerson(); if (!p) return;
     trip = trip || App.sh.trip;
@@ -522,7 +546,8 @@
       settleRows(K.sharedOpen(App.DB, p.id).rows.filter(r => r.due === d.due && inTrip(r.e)));
     },
     shEditSettle: d => openSettle(d.id),
-    shShare: d => openShare(d.trip)
+    shShare: d => openShare(d.trip),
+    shMsgGroup: d => sendDueMessage(d.due)
   });
   App.buildShareText = buildShareText;
 })();

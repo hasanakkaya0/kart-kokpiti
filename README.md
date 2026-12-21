@@ -28,11 +28,11 @@ login is required, so a visitor can look at the source but can't actually use th
   pending authorizations ("provizyon"), and a limit bar that accounts for all of them.
 - **Refunds, credits and foreign-to-TL conversion** handled explicitly, so totals and minimums stay consistent with the bank.
 - **When money is short:** "Distribute my cash" (late minimums first, then due-soon minimums, then the highest-interest debt) and a **debt payoff plan** with end month, total interest and month-by-month table.
-- **Shared expenses ledger:** multiple people, trip groups, per-currency balances, flexible splits (half / mine / theirs / custom / percentage), grouped by the due date of the statement each expense lands on (open dates first, settled ones folded away), one-tap settlement per due date or per expense, partial settlements, WhatsApp/CSV summaries.
+- **Shared expenses ledger:** multiple people, trip groups, per-currency balances, flexible splits (half / mine / theirs / custom / percentage), grouped by the due date of the statement each expense lands on (open dates first, settled ones folded away), one-tap settlement per due date or per expense, a ready-to-send message per due date (share sheet on phones), partial settlements, WhatsApp/CSV summaries.
 - **Data checks:** a one-click check in Settings flags missing exchange rates, skipped statements and statements that don't add up with the carried-over balance; Reports compare the bank's charged interest with the app's estimate per statement.
 - **Import / export:** JSON backup and restore, Excel export, import from the original spreadsheet.
 - **Optional cross-device sync:** when configured, signing in mirrors data to a private Firestore project in real time — no setup for a visitor, since login is restricted to the owner's own account.
-- **Keyboard-first:** single-key shortcuts for the common actions, multi-step undo with Ctrl+Z; works on desktop and phone; light and dark themes.
+- **Keyboard-first:** single-key shortcuts for the common actions, multi-step undo with Ctrl+Z; works on desktop and phone, installable to the home screen (PWA, network-first offline cache); light and dark themes.
 
 ## Using it
 
@@ -46,6 +46,7 @@ login is required, so a visitor can look at the source but can't actually use th
 
 ```
 index.html          app shell
+manifest.webmanifest, sw.js   home-screen install and offline cache
 assets/logo.svg     logo and favicon
 css/style.css       design system (light/dark theme, responsive)
 js/core.js          calculation core — UI-independent, unit-tested (window.KT)
@@ -101,5 +102,4 @@ There is no build step: edit the files and reload. When changing assets, bump th
 
 ## Roadmap
 
-- Installable PWA with offline support and due-date reminders
 - Spending categories and monthly budget analysis
