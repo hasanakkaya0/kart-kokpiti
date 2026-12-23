@@ -203,10 +203,10 @@
   /* vurgu rengi: açık ve koyu temada ayrı ton (kontrast ≥ 4,5); varsayılan indigo stil dosyasında */
   const ACCENTS = {
     indigo: { name: "Lacivert", l: "#4C5BD4", ls: "#ECEEFD", d: "#8391F5", ds: "#232A47" },
-    teal: { name: "Petrol", l: "#0B7A7A", ls: "#E2F4F4", d: "#4FC7C7", ds: "#16343A" },
-    violet: { name: "Mor", l: "#7048C8", ls: "#F1EAFC", d: "#AE8CF2", ds: "#2C2445" },
-    rose: { name: "Gül", l: "#BE3A6C", ls: "#FCE9F0", d: "#F07FA8", ds: "#3A1F2C" },
-    slate: { name: "Gri", l: "#3F4A5E", ls: "#E9ECF2", d: "#A3AEC4", ds: "#262D3A" }
+    teal: { name: "Petrol", l: "#0B7A7A", h: "#1F6796", ls: "#E2F4F4", d: "#4FC7C7", ds: "#16343A" },
+    violet: { name: "Mor", l: "#7048C8", h: "#9346BE", ls: "#F1EAFC", d: "#AE8CF2", ds: "#2C2445" },
+    rose: { name: "Gül", l: "#BE3A6C", h: "#933C96", ls: "#FCE9F0", d: "#F07FA8", ds: "#3A1F2C" },
+    slate: { name: "Gri", l: "#3F4A5E", h: "#5A6780", ls: "#E9ECF2", d: "#A3AEC4", ds: "#262D3A" }
   };
   const ACCENT_KEY = "kartTakip_accent";
   function applyAccent(k) {
@@ -215,7 +215,7 @@
     if (!A || k === "indigo") { if (st) st.remove(); return; }
     if (!st) { st = document.createElement("style"); st.id = "accentStyle"; document.head.appendChild(st); }
     const dark = `--accent:${A.d};--accent-soft:${A.ds}`;
-    st.textContent = `:root{--accent:${A.l};--accent-soft:${A.ls}}@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){${dark}}}:root[data-theme="dark"]{${dark}}`;
+    st.textContent = `:root{--accent:${A.l};--accent-soft:${A.ls};--hero:${A.l};--hero-2:${A.h}}@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){${dark}}}:root[data-theme="dark"]{${dark}}`;
   }
   App.ACCENTS = ACCENTS;
   App.accent = () => { try { return localStorage.getItem(ACCENT_KEY) || "indigo"; } catch (e) { return "indigo"; } };

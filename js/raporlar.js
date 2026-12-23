@@ -203,9 +203,9 @@
     const nm = x => esc(x.c.name) + (x.ccy !== "TRY" ? " " + x.ccy : "");
     return `<div class="print-month">
       <h4>${K.monthLabel(ym)} ekstreleri</h4>
-      ${rows.length ? `<table class="ptable"><thead><tr><th>Kart</th><th>Ekstre</th><th>Son ödeme</th><th>Ödenen</th><th>Kalan</th><th>Faiz</th></tr></thead><tbody>
-        ${rows.map(x => `<tr><td>${nm(x)}</td><td>${K.fmt(x.r.amount, x.ccy)}</td><td>${K.fmtDate(K.isoDate(x.r.due), true)}</td><td>${K.fmt(x.r.paid, x.ccy)}</td><td>${K.fmt(x.r.rem, x.ccy)}</td><td>${x.int > 0.005 ? K.fmt(x.int, x.ccy) + (x.bank ? "" : " (tahmin)") : "—"}</td></tr>`).join("")}
-        <tr class="tot"><td>Toplam (TL karşılığı)</td><td>${K.fmt(sum(x => x.r.amount))}</td><td></td><td>${K.fmt(sum(x => x.r.paid))}</td><td>${K.fmt(sum(x => x.r.rem))}</td><td>${K.fmt(sum(x => x.int || 0))}</td></tr></tbody></table>`
+      ${rows.length ? `<table class="ptable wide"><thead><tr><th>Kart</th><th>Ekstre</th><th>Son ödeme</th><th>Ödenen</th><th>Kalan</th><th>Faiz</th></tr></thead><tbody>
+        ${rows.map(x => `<tr><td>${nm(x)}</td><td data-l="Ekstre">${K.fmt(x.r.amount, x.ccy)}</td><td data-l="Son ödeme">${K.fmtDate(K.isoDate(x.r.due), true)}</td><td data-l="Ödenen">${K.fmt(x.r.paid, x.ccy)}</td><td data-l="Kalan">${K.fmt(x.r.rem, x.ccy)}</td><td data-l="Faiz">${x.int > 0.005 ? K.fmt(x.int, x.ccy) + (x.bank ? "" : " (tahmin)") : "—"}</td></tr>`).join("")}
+        <tr class="tot"><td>Toplam (TL karşılığı)</td><td data-l="Ekstre">${K.fmt(sum(x => x.r.amount))}</td><td></td><td data-l="Ödenen">${K.fmt(sum(x => x.r.paid))}</td><td data-l="Kalan">${K.fmt(sum(x => x.r.rem))}</td><td data-l="Faiz">${K.fmt(sum(x => x.int || 0))}</td></tr></tbody></table>`
         : `<p class="faint">Bu ay kesilen ekstre yok.</p>`}
       <h4>${K.monthLabel(ym)} ödemeleri</h4>
       ${pays.length ? `<table class="ptable"><thead><tr><th>Tarih</th><th>Kart</th><th>Tutar</th><th>Not</th></tr></thead><tbody>

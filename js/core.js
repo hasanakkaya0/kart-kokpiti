@@ -992,6 +992,11 @@
   }
 
   /* asgarileri hiçbir ay aksatmamak için gereken en düşük aylık tutar (ikili arama) */
+  /* aylık tutar hangi aydan başlar: bu ayın asgarileri zaten ödendiyse bu ay ek ödeme varsayılmaz (simulatePayoff "extra"sı) */
+  function payoffStart(DB, monthly, today) {
+    const m0 = simulatePayoff(DB, 0, today, { minOnly: true }).months[0];
+    return m0 && m0.minNeed > EPS ? {} : { 0: -monthly };
+  }
   function minMonthlyNeeded(DB, today) {
     const ok = m => simulatePayoff(DB, m, today, { maxMonths: 60 }).shortMonths === 0;
     let hi = 1000; while (!ok(hi) && hi < 5e6) hi *= 2;
@@ -1127,7 +1132,7 @@
     CCYS, CCY_SYM, CCY_NAME, MONTHS, MONTHS_SHORT, DEFAULT_CATS, EPS,
     seed, normalize, same, mergeDB, uid, round2, pad, isoDate, parseISO, ymOf, ymAdd, ymDiff, clampDate, dayDiff, startOfDay, monthLabel, calc,
     cardById, groupById, effectiveLimit, minRateInfo, cutDateOf, dueDateOf, nextCutDate, ledger, accountsOf,
-    rateFor, toTL, carryCost, accrual, tierSetAt, DEFAULT_TIER_SETS, summary, limitUsage, monthlyTotals, instFor, instSum, instDone, installmentLoad, forecast, spendTimeline, simulatePayoff, minMonthlyNeeded, interestReport, cardStmtTL, rateInfo, tierFor, fmtRate, annuity, annuityLeft, nextPeriodMonth, pendingLoad, cardPending, planPayments,
+    rateFor, toTL, carryCost, accrual, tierSetAt, DEFAULT_TIER_SETS, summary, limitUsage, monthlyTotals, instFor, instSum, instDone, installmentLoad, forecast, spendTimeline, simulatePayoff, payoffStart, minMonthlyNeeded, interestReport, cardStmtTL, rateInfo, tierFor, fmtRate, annuity, annuityLeft, nextPeriodMonth, pendingLoad, cardPending, planPayments,
     myShare, entryImpact, sharedBalance, sharedCardDue, sharedOpen, interestCheck, dataCheck, yearSummary, onTimeStreak, sharedSummary, fmt, fmtPlain, fmtMulti, fmtDate
   };
   if (typeof module !== "undefined" && module.exports) module.exports = API;

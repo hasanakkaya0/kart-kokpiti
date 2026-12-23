@@ -376,7 +376,7 @@
       const PB = I.paymentsByMonth ? I.paymentsByMonth(DB, payM) : {};
       const paidAll = Object.values(PB).reduce((a, x) => a + x.tl, 0);
       const pct = paidAll + S.totalTL > 0 ? Math.round(100 * paidAll / (paidAll + S.totalTL)) : 0;
-      const pm = DB.settings.planMonthly, R = pm > 0 ? K.simulatePayoff(DB, pm, t) : null;
+      const pm = DB.settings.planMonthly, R = pm > 0 ? K.simulatePayoff(DB, pm, t, { extra: K.payoffStart(DB, pm, t) }) : null;
       W.bitis = { size: "w4", name: "Borç bitiş", html: `<div class="card clickable" data-act="openPayoff" title="Borç bitiş planını aç">${wh("Borç bitişi", R ? "ayda " + K.fmt(pm, "TRY", { noDec: true }) : "")}
         <div class="bt-end">${R ? (R.done ? K.monthLabel(R.endMonth) : "bitmiyor") : ic("flag") + " Planla"}</div>
         <div class="progress ok" style="margin:var(--s2) 0 var(--s1)"><i style="width:${pct}%"></i></div>

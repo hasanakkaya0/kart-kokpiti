@@ -606,6 +606,15 @@ eq("calc harf reddi", isNaN(KT.calc("alert(1)")), true);
   eq("seri: Eki, Kas, Ara zamanında, Eyl'de kırıldı", [S.months, S.since, S.broken.month], [3, "2026-10", "2026-09"]);
 }
 
+/* plan: bu ayın asgarisi ödendiyse aylık tutar gelecek aydan başlar */
+{
+  const DB = base(); DB.statements.push({ id: "s1", cardId: "c1", ccy: "TRY", month: "2026-10", amount: 20000 });
+  eq("asgari ödenmedi → bu aydan", KT.payoffStart(DB, 5000, today), {});
+  DB.payments.push({ id: "p1", cardId: "c1", ccy: "TRY", d: "2026-10-10", a: 8000 });
+  eq("asgari ödendi → gelecek aydan", KT.payoffStart(DB, 5000, today), { 0: -5000 });
+  eq("bu ay ödeme yok", KT.simulatePayoff(DB, 5000, today, { extra: KT.payoffStart(DB, 5000, today) }).months[0].pay, 0);
+}
+
 /* iki cihazın verisini birleştirme (senkron) */
 {
   const cp = x => JSON.parse(JSON.stringify(x)), ids = a => a.map(x => x.id).sort().join();
