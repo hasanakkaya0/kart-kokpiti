@@ -606,5 +606,33 @@ eq("calc harf reddi", isNaN(KT.calc("alert(1)")), true);
   eq("seri: Eki, Kas, Ara zamanında, Eyl'de kırıldı", [S.months, S.since, S.broken.month], [3, "2026-10", "2026-09"]);
 }
 
+/* iki cihazın verisini birleştirme (senkron) */
+{
+  const cp = x => JSON.parse(JSON.stringify(x)), ids = a => a.map(x => x.id).sort().join();
+  const B = KT.normalize(base());
+  B.payments.push({ id: "p1", cardId: "c1", ccy: "TRY", d: "2026-10-01", a: 100 }, { id: "p2", cardId: "c1", ccy: "TRY", d: "2026-10-02", a: 200 });
+  B.statements.push({ id: "s1", cardId: "c1", ccy: "TRY", month: "2026-10", amount: 500, estimate: true });
+  const two = (f, g, b) => { const L = cp(B), R = cp(B); f(L); g(R); return KT.mergeDB(b === null ? null : B, L, R); };
+  const none = () => { }, pay = id => D => D.payments.push({ id, cardId: "c1", ccy: "TRY", d: "2026-10-05", a: 5 });
+  eq("birleştir: değişiklik yok", KT.same(two(none, none), B), true);
+  eq("birleştir: iki cihazda ayrı ödeme, ikisi de kalır", ids(two(pay("L"), pay("R")).payments), "L,R,p1,p2");
+  eq("birleştir: burada silinen silinir, oradaki yeni kalır", ids(two(D => D.payments.shift(), pay("R")).payments), "R,p2");
+  eq("birleştir: orada silinen silinir", ids(two(pay("L"), D => D.payments.shift()).payments), "L,p2");
+  eq("birleştir: silinen ama diğerinde değişen kalır", two(D => D.payments.shift(), D => { D.payments[0].a = 150; }).payments.find(x => x.id === "p1").a, 150);
+  eq("birleştir: aynı kayıt iki yerde değişti → bu cihaz", two(D => { D.payments[0].a = 1; }, D => { D.payments[0].a = 2; }).payments.find(x => x.id === "p1").a, 1);
+  eq("birleştir: farklı kur ayları", (({ rates }) => [rates["2026-11"].EUR, rates["2026-12"].USD])(two(D => { D.rates["2026-11"] = { EUR: 60 }; }, D => { D.rates["2026-12"] = { USD: 51 }; })), [60, 51]);
+  eq("birleştir: kartın farklı alanları", (c => [c.name, c.limit])(two(D => { D.cards[0].name = "Yeni"; }, D => { D.cards[0].limit = 9; }).cards[0]), ["Yeni", 9]);
+  const real = two(D => { D.statements[0].amount = 600; }, D => { D.statements[0] = { id: "s1", cardId: "c1", ccy: "TRY", month: "2026-10", amount: 777 }; }).statements;
+  eq("birleştir: bankadan girilen ekstre tahmini ezer", [real.length, real[0].amount, !!real[0].estimate], [1, 777, false]);
+  const st = (id, amount, estimate) => D => D.statements.push({ id, cardId: "c2", ccy: "TRY", month: "2026-10", amount, estimate });
+  eq("birleştir: aynı ay iki cihazda girildi → tek ekstre", two(st("x", 10, true), st("y", 20)).statements.filter(s => s.cardId === "c2").map(s => s.id), ["y"]);
+  eq("birleştir: silinen karta orada ödeme eklendi → kart geri gelir", ids(two(D => { D.cards.shift(); D.payments = []; D.statements = []; }, pay("R")).cards), "c1,c2");
+  eq("birleştir: elle kart sırası korunur", two(D => D.cards.reverse(), pay("R")).cards.map(c => c.id), ["c2", "c1"]);
+  eq("birleştir: ortak hâl bilinmiyor → kayıtlar birleşir, çakışmada bulut", (M => [ids(M.payments), M.settings.myName])(two(D => { pay("L")(D); D.settings.myName = "A"; }, D => { pay("R")(D); D.settings.myName = "B"; }, null)), ["L,R,p1,p2", "B"]);
+  const L = cp(B), R = cp(B); pay("L")(L); pay("R")(R);
+  eq("birleştir: iki taraf aynı sonuca varır", KT.same(ids(KT.mergeDB(B, L, R).payments), ids(KT.mergeDB(B, R, L).payments)), true);
+  const M = KT.mergeDB(B, L, R); eq("birleştir: tekrar birleştirmek değiştirmez", KT.same(KT.mergeDB(B, L, M), M), true);
+}
+
 console.log(`\n${pass} geçti, ${fail} kaldı`);
 process.exit(fail ? 1 : 0);

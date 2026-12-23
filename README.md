@@ -33,7 +33,7 @@ login is required, so a visitor can look at the source but can't actually use th
 - **Reports:** debt trend, monthly interest, payment history, a year-to-date summary, a payment-day heatmap and a printable monthly statement summary; the monthly spending chart marks the other person's share of shared expenses.
 - **Look and feel:** light / dark / follow-system theme, five accent colours, an on-time payment streak, and a small celebration when a card's debt hits zero.
 - **Import / export:** JSON backup and restore, Excel export, import from the original spreadsheet.
-- **Optional cross-device sync:** when configured, signing in mirrors data to a private Firestore project in real time — no setup for a visitor, since login is restricted to the owner's own account.
+- **Optional cross-device sync:** when configured, signing in mirrors data to a private Firestore project in real time. Changes made on two devices are merged record by record, and anything not uploaded yet is kept and sent later — no setup for a visitor, since login is restricted to the owner's own account.
 - **Keyboard-first:** single-key shortcuts for the common actions, multi-step undo with Ctrl+Z, a Ctrl+K command palette (type "wings 5000" to open a pre-filled payment), right-click actions and drag-to-reorder on card tiles, drag-and-drop backup restore, and shareable URLs per page and card; works on desktop and phone, installable to the home screen (PWA, network-first offline cache); light and dark themes.
 
 ## Using it
@@ -62,7 +62,7 @@ js/ayarlar.js       Settings, exchange-rate fetching, shared-limit groups
 js/shared.js        Shared expenses
 js/io.js            import / export (Excel, JSON, legacy data), sample data
 js/palette.js       Ctrl+K command palette
-tests/core.test.js  node tests/core.test.js  -> 172 tests
+tests/core.test.js  node tests/core.test.js  -> 187 tests
 eslint.config.mjs   npx --yes eslint js  -> development lint (not needed to run the app)
 ```
 

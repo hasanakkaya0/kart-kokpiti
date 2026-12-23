@@ -99,6 +99,69 @@
     return DB;
   }
 
+  /* ---------------- iki cihazın verisini birleştirme (senkron) ---------------- */
+  const isObj = x => !!x && typeof x === "object" && !Array.isArray(x);
+  /* anahtar sırasına bakmadan derin eşitlik; undefined alan = alan yok (JSON'daki gibi) */
+  function same(a, b) {
+    if (a === b) return true;
+    if (Array.isArray(a) && Array.isArray(b)) return a.length === b.length && a.every((x, i) => same(x, b[i]));
+    if (!isObj(a) || !isObj(b)) return false;
+    const ka = Object.keys(a).filter(k => a[k] !== undefined), kb = Object.keys(b).filter(k => b[k] !== undefined);
+    return ka.length === kb.length && ka.every(k => same(a[k], b[k]));
+  }
+  /* base = iki tarafın son ortak hâli (yoksa null). Yalnızca bir taraf değiştirdiyse o alınır; ikisi de değiştirdiyse
+     kayıtlar kimliğe göre tek tek birleşir, aynı kayıt iki yerde değiştiyse local kazanır (base yoksa remote).
+     Bir tarafta silinip diğerinde değiştirilen kayıt korunur. */
+  function mergeDB(base, local, remote) {
+    const isList = x => Array.isArray(x) && x.every(i => isObj(i) && i.id != null);
+    const pick = (l, r) => base ? l : r;
+    const byId = (b, l, r, key) => {
+      const map = x => new Map((x || []).map(i => [i.id, i])), B = map(b), L = map(l), M = map(r);
+      const ids = (x, y) => x.filter(i => y.has(i.id)).map(i => i.id);
+      const localMoved = !!b && !same(ids(b, L), ids(l, B));       // elle sıralama bu cihazda değiştiyse o sıra kalır
+      const order = [...new Set((localMoved ? [...l, ...r] : [...r, ...l]).map(i => i.id))];
+      return order.map(id => {
+        const o = B.get(id), x = L.get(id), y = M.get(id);
+        if (x && y) {
+          if (same(x, y) || same(o, x)) return y;
+          if (same(o, y)) return x;
+          if (key === "cards") return obj(o, x, y);
+          if (key === "statements" && !!x.estimate !== !!y.estimate) return x.estimate ? y : x;   // bankadan girilen ekstre tahmini ezer
+          return pick(x, y);
+        }
+        const one = x || y;
+        return o && same(o, one) ? null : one;                     // diğer tarafta silinmiş ve burada değişmemiş → silinir
+      }).filter(Boolean);
+    };
+    const val = (b, l, r, key) => {
+      if (same(l, r) || same(b, l)) return r;
+      if (same(b, r)) return l;
+      if (isObj(l) && isObj(r)) return obj(b, l, r);
+      if (isList(l) && isList(r)) return byId(isList(b) ? b : null, l, r, key);
+      return pick(l, r);
+    };
+    const obj = (b, l, r) => {
+      const out = {};
+      new Set([...Object.keys(r), ...Object.keys(l)]).forEach(k => { const v = val(isObj(b) ? b[k] : undefined, l[k], r[k], k); if (v !== undefined) out[k] = v; });
+      return out;
+    };
+    const out = normalize(JSON.parse(JSON.stringify(val(base || undefined, local, remote))));
+    /* aynı hesabın aynı ayı iki cihazda ayrı ayrı girildiyse tek ekstre kalsın: bankadan girilen, yoksa bu cihazınki */
+    const mine = new Set((local.statements || []).map(s => s.id)), score = s => (s.estimate ? 0 : 2) + (mine.has(s.id) === !!base ? 1 : 0), best = {};
+    const keyOf = s => s.cardId + "|" + s.ccy + "|" + s.month;
+    out.statements.forEach(s => { const k = keyOf(s); if (!best[k] || score(s) > score(best[k])) best[k] = s; });
+    out.statements = out.statements.filter(s => best[keyOf(s)] === s);
+    /* bir tarafta silinen karta / kişiye diğer tarafta kayıt eklendiyse kart / kişi geri gelir (kayıt sahipsiz kalmasın) */
+    const restore = (list, from, refs) => {
+      const has = new Set(list.map(x => x.id));
+      refs.forEach(id => { if (!id || has.has(id)) return; const x = from.map(f => (f || []).find(i => i.id === id)).find(Boolean); if (x) { list.push(JSON.parse(JSON.stringify(x))); has.add(id); } });
+    };
+    const src = [local, remote, base].filter(Boolean);
+    restore(out.cards, src.map(s => s.cards), [...out.statements, ...out.payments, ...out.installments, ...out.pending].map(x => x.cardId));
+    restore(out.shared.people, src.map(s => s.shared && s.shared.people), [...out.shared.entries, ...out.shared.settlements].map(x => x.personId));
+    return out;
+  }
+
   /* ---------------- sayı / tarih yardımcıları ---------------- */
   const round2 = v => Math.round((+v || 0) * 100) / 100;
   const pad = n => String(n).padStart(2, "0");
@@ -1062,7 +1125,7 @@
 
   const API = {
     CCYS, CCY_SYM, CCY_NAME, MONTHS, MONTHS_SHORT, DEFAULT_CATS, EPS,
-    seed, normalize, uid, round2, pad, isoDate, parseISO, ymOf, ymAdd, ymDiff, clampDate, dayDiff, startOfDay, monthLabel, calc,
+    seed, normalize, same, mergeDB, uid, round2, pad, isoDate, parseISO, ymOf, ymAdd, ymDiff, clampDate, dayDiff, startOfDay, monthLabel, calc,
     cardById, groupById, effectiveLimit, minRateInfo, cutDateOf, dueDateOf, nextCutDate, ledger, accountsOf,
     rateFor, toTL, carryCost, accrual, tierSetAt, DEFAULT_TIER_SETS, summary, limitUsage, monthlyTotals, instFor, instSum, instDone, installmentLoad, forecast, spendTimeline, simulatePayoff, minMonthlyNeeded, interestReport, cardStmtTL, rateInfo, tierFor, fmtRate, annuity, annuityLeft, nextPeriodMonth, pendingLoad, cardPending, planPayments,
     myShare, entryImpact, sharedBalance, sharedCardDue, sharedOpen, interestCheck, dataCheck, yearSummary, onTimeStreak, sharedSummary, fmt, fmtPlain, fmtMulti, fmtDate
