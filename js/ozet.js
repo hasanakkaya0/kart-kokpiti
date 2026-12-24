@@ -312,12 +312,13 @@
       return `<span class="dl ${good ? "good" : "badd"}">${up ? "▲" : "▼"} ${K.fmt(Math.abs(d), "TRY", { noDec: true })} <small>geçen aya göre</small></span>`;
     };
 
-    /* ---------- 1) rakam şeridi ---------- */
+    /* ---------- 1) rakam şeridi (telefonda toplam borç yalnızca hemen alttaki büyük kutuda) ---------- */
+    const cfg = dashCfg();
     const limTot = lims.filter(l => l.limit > 0).reduce((a, l) => ({ used: a.used + Math.max(0, l.used), limit: a.limit + l.limit }), { used: 0, limit: 0 });
     const limPctAll = limTot.limit ? Math.round(100 * limTot.used / limTot.limit) : null;
     const kpi = (act, title, k, v, sub, right) => `<button class="kpi card" data-act="${act}" title="${title}"><span class="k">${k}</span><span class="row"><span class="v">${v}</span>${right || ""}</span><span class="s">${sub}</span></button>`;
     const kpisHtml = `<div class="kpis">
-      ${kpi("goReports", "Raporlarda borcun seyrini gör", "Toplam borç", moneyHtml(S.totalTL), delta(debt6, true) || "kesilmiş ekstrelerden kalan", spark(debt6))}
+      ${mob && !cfg.hidden.includes("hero") ? "" : kpi("goReports", "Raporlarda borcun seyrini gör", "Toplam borç", moneyHtml(S.totalTL), delta(debt6, true) || "kesilmiş ekstrelerden kalan", spark(debt6))}
       ${kpi("goPayList", "Ödeme takvimine git", "Bu dönem asgari", `<span class="${S.late.length ? "bad" : ""}">${moneyHtml(S.minDueTL)}</span>`, minCount ? minCount + " hesapta asgari eksik" : "tüm asgariler ödendi ✓")}
       ${kpi("periodUpdate", "Dönem içi harcamaları güncelle", "Bu dönem harcaman", moneyHtml(upTL) + (upMiss ? "*" : ""), "kesilmedi · dönem içi + taksit + bekleyen")}
       ${kpi("goCards", "Kartlara git", "Limit doluluğu", limPctAll == null ? "—" : "%" + limPctAll, limPctAll == null ? "limit girilmemiş" : `<span class="mini-prog"><i class="${limPctAll >= 90 ? "bad" : limPctAll >= 70 ? "warn" : ""}" style="width:${Math.min(100, limPctAll)}%"></i></span>${K.fmt(limTot.limit - limTot.used, "TRY", { noDec: true })} kullanılabilir`)}
@@ -416,10 +417,16 @@
     W.trend = { size: "w8", name: "Aylık harcama", html: `<div class="card">${wh("Aylık harcama", (hasFut ? "kesilen · bu dönem · gelecek" : "kesilen ekstreler") + " · TL · ölçek 0'dan", ["goReports", "Raporlar"])}${trendHtml}</div>` };
 
     /* ---------- 3) sıra / gizleme (bu cihaza özel) ---------- */
-    const cfg = dashCfg();
-    const order = cfg.order.filter(id => W[id]).concat(DASH_DEFAULT.filter(id => !cfg.order.includes(id)));
+    const base = mob && String(cfg.order) === String(DASH_DEFAULT) ? DASH_MOB : cfg.order;   // elle sıralandıysa o sıra kalır
+    const order = base.filter(id => W[id]).concat(DASH_DEFAULT.filter(id => W[id] && !base.includes(id)));
     const hidden = cfg.hidden.filter(id => W[id]);
     const editing = !!App.dashEdit;
+    /* telefonda ikincil kutular tek satır; dokununca açılır */
+    if (mob && !editing) {
+      const nCard = S.open.reduce((s, i) => s.add(i.card.id), new Set()).size;
+      const info = { cash: FS.length ? K.monthLabel(FS[0].month, true) + ": " + K.fmt(FS[0].tl) : "", trend: "", limit: limPctAll == null ? "" : "%" + limPctAll + " dolu", dagilim: nCard ? nCard + " kart" : "", cal: K.monthLabel(nowYM) };
+      Object.keys(info).forEach(id => { if (W[id]) W[id].html = `<details class="card wfold" data-fold="w_${id}"><summary><b>${id === "cal" ? "Takvim" : W[id].name}</b><span>${info[id]}</span></summary>${W[id].html}</details>`; });
+    }
     const tools = id => `<span class="wtools"><span class="wgrip" title="Sürükle">⠿</span><button type="button" data-act="dashMove" data-w="${id}" data-dir="-1" title="Yukarı" aria-label="Yukarı taşı">↑</button><button type="button" data-act="dashMove" data-w="${id}" data-dir="1" title="Aşağı" aria-label="Aşağı taşı">↓</button><button type="button" data-act="dashHide" data-w="${id}">Gizle</button></span>`;
     const bento = order.filter(id => !hidden.includes(id)).map(id => `<section class="wdg ${W[id].size}" data-w="${id}" ${editing ? `draggable="true"` : ""}>${editing ? tools(id) : ""}${W[id].html}</section>`).join("");
     const dashBar = `<div class="dash-bar">${editing
@@ -450,6 +457,7 @@
   /* ---------- dashboard düzeni: sıra + gizlenenler, localStorage (cihaza özel) ---------- */
   const DASH_KEY = "kartTakip_dash";
   const DASH_DEFAULT = ["hero", "next", "faiz", "bitis", "pay", "cal", "dagilim", "cash", "limit", "trend"];
+  const DASH_MOB = ["hero", "next", "pay", "faiz", "bitis", "cash", "trend", "limit", "dagilim", "cal"];   // telefonda varsayılan sıra
   function dashCfg() {
     let c = null; try { c = JSON.parse(localStorage.getItem(DASH_KEY)); } catch (e) { }
     return { order: (c && Array.isArray(c.order)) ? c.order : DASH_DEFAULT.slice(), hidden: (c && Array.isArray(c.hidden)) ? c.hidden : [] };

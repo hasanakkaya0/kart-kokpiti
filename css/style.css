@@ -1,11 +1,11 @@
 /* ================= Kart Kokpiti —tasarım sistemi ================= */
 :root{
   --bg:#F5F6FA; --surface:#FFFFFF; --surface-2:#F0F2F7; --line:#E5E8EF; --line-2:#D9DDE7;
-  --ink:#151A2B; --ink-2:#5A6176; --ink-3:#6F768B;
+  --ink:#151A2B; --ink-2:#4C5367; --ink-3:#5C6378; --cents:.85;
   /* boşluk ölçeği (4 tabanlı) */
   --s1:4px; --s2:8px; --s3:12px; --s4:16px; --s5:24px; --s6:32px;
   --accent:#4C5BD4; --accent-ink:#FFFFFF; --accent-soft:#ECEEFD; --hero:#4C5BD4; --hero-2:#6B4FCF;
-  --ok:#17935F; --ok-soft:#E5F5EE; --warn:#B86E0B; --warn-soft:#FDF2E1; --bad:#D03E3E; --bad-soft:#FCEAEA;
+  --ok:#0E7549; --ok-soft:#E5F5EE; --warn:#8F5208; --warn-soft:#FDF2E1; --bad:#D03E3E; --bad-soft:#FCEAEA;
   --info:#2C78E4; --info-soft:#E7F0FD;
   --shadow:0 1px 2px rgba(20,26,43,.04), 0 4px 18px rgba(20,26,43,.05);
   --radius:18px; --radius-sm:12px;
@@ -15,7 +15,7 @@
 @media (prefers-color-scheme:dark){
   :root:not([data-theme="light"]){
     --bg:#0F131B; --surface:#171C27; --surface-2:#1E2431; --line:#272F3E; --line-2:#323B4D;
-    --ink:#EDF0F7; --ink-2:#A6AEC2; --ink-3:#8B94A9;
+    --ink:#EDF0F7; --ink-2:#A6AEC2; --ink-3:#8B94A9; --cents:.7;
     --accent:#8391F5; --accent-ink:#0F131B; --accent-soft:#232A47;
     --ok:#4CC793; --ok-soft:#173226; --warn:#E8A84B; --warn-soft:#352A16; --bad:#F07474; --bad-soft:#3A1E22;
     --info:#6EA6F5; --info-soft:#1A2A42;
@@ -25,7 +25,7 @@
 }
 :root[data-theme="dark"]{
   --bg:#0F131B; --surface:#171C27; --surface-2:#1E2431; --line:#272F3E; --line-2:#323B4D;
-  --ink:#EDF0F7; --ink-2:#A6AEC2; --ink-3:#8B94A9;
+  --ink:#EDF0F7; --ink-2:#A6AEC2; --ink-3:#8B94A9; --cents:.7;
   --accent:#8391F5; --accent-ink:#0F131B; --accent-soft:#232A47;
   --ok:#4CC793; --ok-soft:#173226; --warn:#E8A84B; --warn-soft:#352A16; --bad:#F07474; --bad-soft:#3A1E22;
   --info:#6EA6F5; --info-soft:#1A2A42;
@@ -100,7 +100,7 @@ section.page{display:none} section.page.active{display:block}
 .sec-title .hint{font-size:13px;color:var(--ink-3)}
 .grid{display:grid;gap:var(--s4)}
 /* para: kuruş kısmı soluk ve küçük — asıl tutar öne çıkar */
-.cents{font-size:.66em;font-weight:600;opacity:.7;letter-spacing:0}
+.cents{font-size:max(11px,.66em);font-weight:600;opacity:var(--cents);letter-spacing:0}
 /* tek tip çizgi ikon */
 .i{width:1.15em;height:1.15em;flex:none;vertical-align:-.2em;stroke:currentColor;fill:none;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
 .g2{grid-template-columns:repeat(2,minmax(0,1fr))}
@@ -790,6 +790,16 @@ footer a{color:var(--accent);font-weight:600}
 .bento{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:var(--s4);grid-auto-flow:row dense;align-items:stretch}
 .wdg{grid-column:span 12;position:relative;min-width:0;display:flex;flex-direction:column}
 .wdg > .card,.wdg > .next-card{flex:1;margin:0}
+/* telefonda katlanan kutular: tek satır başlık + özet bilgi */
+.wfold{padding:0}
+.wfold > summary{display:flex;align-items:center;gap:var(--s2);padding:var(--s4) 18px;cursor:pointer;list-style:none;font-size:15px}
+.wfold > summary::-webkit-details-marker{display:none}
+.wfold > summary b{font-weight:700}
+.wfold > summary span{margin-left:auto;font-size:13.5px;color:var(--ink-2);font-variant-numeric:tabular-nums}
+.wfold > summary::after{content:"▾";color:var(--ink-3)}
+.wfold[open] > summary::after{content:"▴"}
+.wfold > .card{background:none;border:0;box-shadow:none;padding:0 18px 18px}
+.wfold > .card > .wh h3{display:none}
 @media (min-width:760px){.wdg.w4{grid-column:span 6}}
 @media (min-width:1280px){.wdg.w4{grid-column:span 4}.wdg.w8{grid-column:span 8}.wdg.tall{grid-row:span 2}}
 .wh{display:flex;align-items:baseline;gap:var(--s2);margin-bottom:var(--s3);flex-wrap:wrap}
