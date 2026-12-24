@@ -176,6 +176,7 @@
   function startOfDay(d) { return new Date(d.getFullYear(), d.getMonth(), d.getDate()); }
   function monthLabel(ym, short) { const [y, m] = ym.split("-"); return (short ? MONTHS_SHORT : MONTHS)[+m - 1] + " " + (short ? y.slice(2) : y); }
 
+  const GROUPED = /^[1-9]\d{0,2}(\.\d{3})+$/;   // binlik noktalı sayı: 12.500
   /* "10000-6000", "3*1500+250", "1.250,50+300" gibi ifadeleri çözer */
   function calc(str) {
     if (str == null) return NaN;
@@ -183,12 +184,35 @@
     let s = String(str).trim().replace(/[₺€$\s]/g, "");
     if (!s) return NaN;
     if (/[^0-9+\-*/().,]/.test(s)) return NaN;
-    if (s.includes(",")) { s = s.replace(/\./g, "").replace(/,/g, "."); }
-    else if (/^\d{1,3}(\.\d{3})+$/.test(s)) { s = s.replace(/\./g, ""); } // 12.500 → 12500
+    // her sayı kendi başına okunur: 1.250,50 → 1250.50 · 12.500 → 12500 · 12.5 → 12.5
+    s = s.replace(/[\d.,]+/g, n => n.includes(",") ? n.replace(/\./g, "").replace(/,/g, ".") : GROUPED.test(n) ? n.replace(/\./g, "") : n);
     try {
       const v = Function('"use strict";return(' + s + ')')();
       return (typeof v === "number" && isFinite(v)) ? v : NaN;
     } catch (e) { return NaN; }
+  }
+  /* tutar kutusunda yazarken binlik nokta: 12500 → 12.500. prev: tuştan önceki değer, pos: imleç, del: silme mi.
+     Elle yazılan ondalık nokta (12.5) kalır; ama 12.500'den silince kalan "12.50" ondalık değil 1.250'dir.
+     İşlemde (3.050-2500) yalnızca noktalı bir sayının içi değiştiyse o sayı yeniden düzenlenir. */
+  function groupLive(prev, s, pos, del) {
+    const same = { value: s, pos };
+    if (!/^[\d.,+\-*/()\s]*$/.test(s)) return same;
+    const plain = /^[\d.,]*$/.test(s), nums = x => String(x || "").match(/[\d.,]+/g) || [];
+    const old = nums(prev), aligned = old.length === nums(s).length;
+    let i = -1;
+    const out = s.replace(/[\d.,]+/g, n => {
+      i++;
+      const was = aligned && GROUPED.test(old[i]) && old[i] !== n;
+      if (!plain && !(was && (del || pos < s.length))) return n;
+      if ((n.match(/,/g) || []).length > 1) return n;
+      if (/^\d+\.\d{0,2}$/.test(n) && !(was && del)) return n;
+      const [ip, dp] = n.split(",");
+      return ip.replace(/\./g, "").replace(/\B(?=(\d{3})+(?!\d))/g, ".") + (dp === undefined ? "" : "," + dp);
+    });
+    if (out === s) return same;
+    const left = s.slice(0, pos).replace(/\./g, "").length;   // imlecin solunda nokta dışında kaç karakter var
+    let np = 0, c = 0; while (np < out.length && c < left) { if (out[np] !== ".") c++; np++; }
+    return { value: out, pos: np };
   }
 
   /* ---------------- kart / hesap ---------------- */
@@ -1181,7 +1205,7 @@
 
   const API = {
     CCYS, CCY_SYM, CCY_NAME, MONTHS, MONTHS_SHORT, DEFAULT_CATS, EPS,
-    seed, normalize, same, mergeDB, uid, round2, pad, isoDate, parseISO, ymOf, ymAdd, ymDiff, clampDate, dayDiff, startOfDay, monthLabel, calc,
+    seed, normalize, same, mergeDB, uid, round2, pad, isoDate, parseISO, ymOf, ymAdd, ymDiff, clampDate, dayDiff, startOfDay, monthLabel, calc, groupLive,
     cardById, groupById, effectiveLimit, minRateInfo, cutDateOf, dueDateOf, nextCutDate, ledger, accountsOf,
     rateFor, toTL, carryCost, accrual, tierSetAt, DEFAULT_TIER_SETS, summary, limitUsage, monthlyTotals, instFor, instSum, instDone, bumpInst, unbumpInst, saveInst, removeInst, installmentLoad, forecast, spendTimeline, simulatePayoff, payoffStart, minMonthlyNeeded, interestReport, cardStmtTL, rateInfo, tierFor, fmtRate, annuity, annuityLeft, nextPeriodMonth, pendingLoad, cardPending, planPayments,
     myShare, entryImpact, sharedBalance, sharedCardDue, sharedOpen, sharedNext, interestCheck, dataCheck, yearSummary, onTimeStreak, sharedSummary, fmt, fmtPlain, fmtMulti, fmtDate

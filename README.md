@@ -62,7 +62,7 @@ js/ayarlar.js       Settings, exchange-rate fetching, shared-limit groups
 js/shared.js        Shared expenses
 js/io.js            import / export (Excel, JSON, legacy data), sample data
 js/palette.js       Ctrl+K command palette
-tests/core.test.js  node tests/core.test.js  -> 204 tests
+tests/core.test.js  node tests/core.test.js  -> 220 tests
 eslint.config.mjs   npx --yes eslint js  -> development lint (not needed to run the app)
 ```
 

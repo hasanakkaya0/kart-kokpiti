@@ -123,23 +123,16 @@
       if (/[+*/]/.test(s) || /\d\s*-\s*\d/.test(s)) { const v = K.calc(s); hint.textContent = isNaN(v) ? "…" : "= " + K.fmt(v, inp.dataset.ccy || "TRY").replace(/^./, ""); }
       else hint.textContent = "";
     };
-    /* düz sayı yazarken binlik ayırıcı: 12500 → 12.500 · işlem (3500+250) ya da ondalık nokta (12.5) varsa dokunma */
-    const fmtLive = () => {
-      const s = inp.value;
-      if (!s || !/^[\d.]*(,\d*)?$/.test(s)) return;
-      const hasComma = s.includes(",");
-      if (!hasComma && /\.\d{1,2}$/.test(s)) return;   // 12.5 → ondalık
-      const [ip, dp] = s.split(",");
-      const g = ip.replace(/\./g, "").replace(/\B(?=(\d{3})+(?!\d))/g, ".");
-      const out = hasComma ? g + "," + dp : g;
-      if (out === s) return;
-      const pos = inp.selectionStart == null ? s.length : inp.selectionStart;
-      let n = 0; for (let i = 0; i < pos; i++) if (/\d/.test(s[i])) n++;
-      inp.value = out;
-      let np = 0, c = 0; while (np < out.length && c < n) { if (/\d/.test(out[np])) c++; np++; }
-      try { inp.setSelectionRange(np, np); } catch (e) { }
+    /* yazarken binlik ayırıcı (kurallar K.groupLive'da) */
+    let prev = inp.value;
+    inp.addEventListener("beforeinput", () => { prev = inp.value; });
+    const fmtLive = e => {
+      const s = inp.value, r = K.groupLive(prev, s, inp.selectionStart == null ? s.length : inp.selectionStart, !!(e && /^delete/.test(e.inputType || "")));
+      if (r.value === s) return;
+      inp.value = r.value;
+      try { inp.setSelectionRange(r.pos, r.pos); } catch (err) { }
     };
-    inp.addEventListener("input", () => { fmtLive(); upd(); });
+    inp.addEventListener("input", e => { fmtLive(e); upd(); });
     fmtLive(); upd();
   };
   const val = id => { const e = document.getElementById(id); return e ? e.value : ""; };

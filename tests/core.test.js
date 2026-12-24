@@ -142,6 +142,25 @@ eq("calc 10000-6000", KT.calc("10000-6000"), 4000);
 eq("calc 1.250,50+300", KT.calc("1.250,50+300"), 1550.5);
 eq("calc 12.500", KT.calc("12.500"), 12500);
 eq("calc 15000/6", KT.calc("15000/6"), 2500);
+eq("calc 3.050-2500 (nokta binlik)", KT.calc("3.050-2500"), 550);
+eq("calc 2500-3.050", KT.calc("2500-3.050"), -550);
+eq("calc 12.500+3.000", KT.calc("12.500+3.000"), 15500);
+eq("calc 1.234.567-1", KT.calc("1.234.567-1"), 1234566);
+eq("calc 24.000/6", KT.calc("24.000/6"), 4000);
+eq("calc (3.050-50)*2", KT.calc("(3.050-50)*2"), 6000);
+eq("calc 1.250,50+12.5 (sayı sayı okunur)", KT.calc("1.250,50+12.5"), 1263);
+eq("calc 12.5 ve 0.125 ondalık", [KT.calc("12.5"), KT.calc("0.125"), KT.calc("100*51.8111")].map(KT.round2), [12.5, 0.13, 5181.11]);
+{
+  const g = (prev, s, pos, del) => { const r = KT.groupLive(prev, s, pos == null ? s.length : pos, !!del); return r.value + "|" + r.pos; };
+  eq("kutu: 3050 → 3.050", g("305", "3050"), "3.050|5");
+  eq("kutu: 12.500'den silince 1.250", g("12.500", "12.50", null, true), "1.250|5");
+  eq("kutu: 1.234.567'den silince", g("1.234.567", "1.234.56", null, true), "123.456|7");
+  eq("kutu: 12. ve 12.5 ondalık kalır", [g("12", "12."), g("12.", "12.5"), g("12.55", "12.5", null, true)], ["12.|3", "12.5|4", "12.5|4"]);
+  eq("kutu: 12.500 elle noktayla", [g("12.5", "12.50"), g("12.50", "12.500"), g("12.500", "12.5000")], ["12.50|5", "12.500|6", "125.000|7"]);
+  eq("kutu: virgülden sonrası korunur", g("1250,5", "1250,50"), "1.250,50|8");
+  eq("kutu: işlemde yazdığın aynen kalır", [g("3.050", "3.050-"), g("3.050-250", "3.050-2500"), g("100*51.811", "100*51.8111")], ["3.050-|6", "3.050-2500|10", "100*51.8111|11"]);
+  eq("kutu: işlemde ilk sayıdan silince", g("3.050-2500", "3.05-2500", 4, true), "305-2500|3");
+}
 eq("calc harf reddi", isNaN(KT.calc("alert(1)")), true);
 
 /* 8) planlayıcı: önce gecikmiş asgari */
