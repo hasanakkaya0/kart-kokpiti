@@ -1090,6 +1090,16 @@
     rows.forEach(r => { if (Math.abs(r.open) < EPS) r.open = 0; });
     return { rows, credit, settlements: sets };
   }
+  /* kişiden gelecek ilk ödeme: alacağın olduğu en yakın vade ve o günün neti (onun ödediği harcamalardaki payın düşülmüş).
+     net: para birimi başına, + = o sana, − = sen ona. later: başka vadede de açık var. Alacak yoksa null. */
+  function sharedNext(DB, personId) {
+    const open = sharedOpen(DB, personId).rows.filter(r => Math.abs(r.open) > EPS);
+    const due = open.filter(r => r.open > 0).map(r => r.due).sort()[0];
+    if (due == null) return null;
+    const net = { TRY: 0, EUR: 0, USD: 0 };
+    open.filter(r => r.due === due).forEach(r => { net[r.e.ccy] = round2(net[r.e.ccy] + r.open); });
+    return { due, net, later: open.some(r => r.due !== due) };
+  }
   function sharedSummary(DB, entries) {
     const tot = { TRY: 0, EUR: 0, USD: 0 }, mine = { TRY: 0, EUR: 0, USD: 0 }, theirs = { TRY: 0, EUR: 0, USD: 0 };
     const paidMe = { TRY: 0, EUR: 0, USD: 0 }, paidThem = { TRY: 0, EUR: 0, USD: 0 };
@@ -1133,7 +1143,7 @@
     seed, normalize, same, mergeDB, uid, round2, pad, isoDate, parseISO, ymOf, ymAdd, ymDiff, clampDate, dayDiff, startOfDay, monthLabel, calc,
     cardById, groupById, effectiveLimit, minRateInfo, cutDateOf, dueDateOf, nextCutDate, ledger, accountsOf,
     rateFor, toTL, carryCost, accrual, tierSetAt, DEFAULT_TIER_SETS, summary, limitUsage, monthlyTotals, instFor, instSum, instDone, installmentLoad, forecast, spendTimeline, simulatePayoff, payoffStart, minMonthlyNeeded, interestReport, cardStmtTL, rateInfo, tierFor, fmtRate, annuity, annuityLeft, nextPeriodMonth, pendingLoad, cardPending, planPayments,
-    myShare, entryImpact, sharedBalance, sharedCardDue, sharedOpen, interestCheck, dataCheck, yearSummary, onTimeStreak, sharedSummary, fmt, fmtPlain, fmtMulti, fmtDate
+    myShare, entryImpact, sharedBalance, sharedCardDue, sharedOpen, sharedNext, interestCheck, dataCheck, yearSummary, onTimeStreak, sharedSummary, fmt, fmtPlain, fmtMulti, fmtDate
   };
   if (typeof module !== "undefined" && module.exports) module.exports = API;
   else root.KT = API;

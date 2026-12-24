@@ -253,12 +253,16 @@
           <div class="foot">Kesilmiş ekstrelerden kalan · ${rateLine()} · ${t.toLocaleDateString("tr-TR", { day: "numeric", month: "long", year: "numeric" })}</div>
           ${DB.shared.people.map(p => {
             /* ortak harcamadan alacak: en yakın ödeme gününde gelecek kısım (toplam alacak değil) */
-            const rs = K.sharedOpen(DB, p.id).rows.filter(r => r.open > K.EPS); if (!rs.length) return "";
-            const due = rs.map(r => r.due).sort()[0], amt = { TRY: 0, EUR: 0, USD: 0 };
-            rs.filter(r => r.due === due).forEach(r => { amt[r.e.ccy] = K.round2(amt[r.e.ccy] + r.open); });
-            const tl = K.CCYS.reduce((a, c) => a + (K.toTL(DB, amt[c], c, K.ymOf(t)) || 0), 0);
-            const later = rs.length > rs.filter(r => r.due === due).length;
-            return `<div class="foot" style="margin-top:var(--s1)">${esc(p.name)}'den <b>${K.fmtDate(due, true)}</b>'de gelecek: <b>${K.fmtMulti(amt)}</b>${amt.TRY !== tl ? " (≈ " + K.fmt(tl) + ")" : ""}${later ? " · sonraki aylarda da var" : ""}</div>`;
+            const N = K.sharedNext(DB, p.id); if (!N) return "";
+            const pos = {}, neg = {};
+            K.CCYS.forEach(c => { if (N.net[c] > K.EPS) pos[c] = N.net[c]; else if (N.net[c] < -K.EPS) neg[c] = N.net[c]; });
+            const hasPos = Object.keys(pos).length, hasNeg = Object.keys(neg).length; if (!hasPos && !hasNeg) return "";
+            const tl = K.CCYS.reduce((a, c) => a + (K.toTL(DB, N.net[c], c, K.ymOf(t)) || 0), 0);
+            const day = `<b>${K.fmtDate(N.due, true)}</b>'de`;
+            const txt = (hasPos ? `${esc(p.name)}'den ${day} gelecek: <b>${K.fmtMulti(pos)}</b>` : `${esc(p.name)}'e ${day} vereceğin: <b>${K.fmtMulti(neg)}</b>`)
+              + (hasPos && hasNeg ? ` · senin vereceğin <b>${K.fmtMulti(neg)}</b>` : "")
+              + (Math.abs(N.net.TRY - tl) > K.EPS ? ` (${hasPos && hasNeg ? "net " : ""}≈ ${K.fmt(Math.abs(tl))}${hasPos && hasNeg && tl < 0 ? " borç" : ""})` : "");
+            return `<div class="foot" style="margin-top:var(--s1)">${txt}${N.later ? " · sonraki aylarda da var" : ""}</div>`;
           }).join("")}
           ${(() => {
             const lines = [];

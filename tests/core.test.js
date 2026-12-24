@@ -615,6 +615,19 @@ eq("calc harf reddi", isNaN(KT.calc("alert(1)")), true);
   eq("bu ay ödeme yok", KT.simulatePayoff(DB, 5000, today, { extra: KT.payoffStart(DB, 5000, today) }).months[0].pay, 0);
 }
 
+/* kişiden gelecek ilk ödeme: onun ödediği harcamadaki pay düşülür */
+{
+  const DB = KT.normalize(base()), e = (id, amount, ccy, paidBy, d) => DB.shared.entries.push({ id, personId: "b", amount, ccy, paidBy, d, cardId: "c1", split: { mode: paidBy === "me" ? "them" : "me" } });
+  eq("alacak yok → null", KT.sharedNext(DB, "b"), null);
+  e("1", 2884.72, "TRY", "me", "2026-10-10"); e("2", 795.3, "USD", "me", "2026-10-10"); e("3", 84.72, "TRY", "them", "2026-10-12"); e("4", 35.3, "USD", "them", "2026-10-12");
+  const N = KT.sharedNext(DB, "b"), B = KT.sharedBalance(DB, "b");
+  eq("net tutar", N.net, { TRY: 2800, EUR: 0, USD: 760 });
+  eq("tek ödeme günü varken dengeyle aynı", KT.same(N.net, B), true);
+  eq("başka vade yok", N.later, false);
+  e("5", 100, "TRY", "me", "2026-11-20");
+  eq("sonraki vade nete karışmaz", (x => [x.due, x.net.TRY, x.later])(KT.sharedNext(DB, "b")), ["2026-11-18", 2800, true]);
+}
+
 /* iki cihazın verisini birleştirme (senkron) */
 {
   const cp = x => JSON.parse(JSON.stringify(x)), ids = a => a.map(x => x.id).sort().join();
