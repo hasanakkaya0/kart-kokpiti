@@ -234,90 +234,119 @@
     const L = K.ledger(App.DB, c.id, ccy, App.today());
     return L.rows.find(r => r.month === month && !r.isCut) || null;
   }
-  function openPeriodUpdate(month0) {
-    const DB = App.DB, t = App.today();
-    const cards = activeCards();
+  /* tek pencere, iki bakış: "ay" = bir ayın bütün kartları, "kart" = bir kartın bütün ayları.
+     Kutudan çıkınca (Enter, Tab, dokunma, pencereyi kapatma) o satır kaydedilir; ayrı Kaydet düğmesi yok. */
+  function openPeriodUpdate(o) {
+    o = o || {};
+    const t = App.today(), cards = activeCards();
     if (!cards.length) return toast("Önce bir kart ekle");
     const firstM = cards.map(c => K.nextPeriodMonth(c, t)).sort()[0];
     const months = []; for (let k = 0; k < 12; k++) months.push(K.ymAdd(firstM, k));
     const cnt = {}; cards.forEach(c => { const m = K.nextPeriodMonth(c, t); cnt[m] = (cnt[m] || 0) + 1; });
     const mainM = Object.keys(cnt).sort((a, b) => cnt[b] - cnt[a] || (a < b ? -1 : 1))[0];   // kartların çoğunun bu dönemi
-    let month = month0 && months.includes(month0) ? month0 : mainM;
+    let month = o.month && months.includes(o.month) ? o.month : mainM;
+    let view = o.card ? "kart" : "ay", n = 6;
+    const c0 = K.cardById(App.DB, o.card) || cards[0];
+    let acc = c0.id + "|" + (o.ccy && K.accountsOf(c0).includes(o.ccy) ? o.ccy : K.accountsOf(c0)[0]);
+    if (view === "kart" && o.month) n = Math.max(n, Math.min(12, K.ymDiff(K.nextPeriodMonth(c0, t), o.month) + 1));
+
+    const rowHtml = (c, ccy, m, focus) => {
+      const DB = App.DB, cut = K.cutDateOf({ month: m }, c), isNext = m === K.nextPeriodMonth(c, t);
+      const row = periodRow(c, ccy, m), est = row && row.estimate;
+      const insts = K.instFor(DB, m).filter(x => x.t.cardId === c.id && x.t.ccy === ccy), inst = K.instSum(DB, c.id, ccy, m);
+      const cur = row ? (est || row.basis === "new" ? row.st.amount : row.fresh) : "";
+      const inc = est ? !!row.st.instIncl : (isNext ? !!DB.settings.periodInstIncl : true);
+      const pnd = isNext && ccy === K.accountsOf(c)[0] ? K.cardPending(DB, c.id) : { total: 0, items: [] };
+      const chip = isNext ? ' <span class="chip soon" style="font-size:10.5px;padding:1px 7px">dönem içi</span>' : "";
+      const shown = cur !== "" ? String(cur).replace(".", ",") : "";
+      return `<div class="batch-row"><div><div class="nm">${view === "kart" ? K.monthLabel(m) : `<span style="width:10px;height:10px;border-radius:3px;background:${cardColor(c)}"></span>${esc(c.name)} ${ccyPill(ccy)}`}${chip}</div>
+          <div class="hint">kesim ${K.fmtDate(cut)}${row && row.st.updated ? " · son güncelleme " + K.fmtDate(row.st.updated) : ""}</div>
+          ${insts.length ? `<div class="hint">taksitler: ${insts.map(x => esc(x.t.desc)).join(", ")} · ${K.fmt(inst, ccy)}</div>` : ""}
+          <div class="hint pv"></div></div>
+          <div><input type="text" inputmode="decimal" enterkeyhint="next" data-acc="${c.id}|${ccy}" data-m="${m}" data-inst="${inst}" data-ccy="${ccy}" data-inc="${inc ? 1 : ""}" value="${shown}" placeholder="${inst > 0 ? "boş = taksitler" : "0,00"}" aria-label="${esc(c.name)} ${K.monthLabel(m)}" ${focus ? "autofocus" : ""}>
+          ${inst > 0 ? `<label class="check" style="font-size:12.5px;margin-top:var(--s1)"><input type="checkbox" ${inc ? "checked" : ""}> taksitler dahil</label>` : ""}
+          </div>${pnd.total > 0 ? `<div class="pend-line">${ic("hourglass")} ${esc(c.name)} · bekleyen ${K.fmt(pnd.total, "TRY")} (${pnd.items.length} işlem) <button class="linkbtn" data-act="cardDetail" data-card="${c.id}">yönet</button></div>` : ""}</div>`;
+    };
     const rowsHtml = () => {
+      if (view === "kart") {
+        const [cid, ccy] = acc.split("|"), c = K.cardById(App.DB, cid), start = K.nextPeriodMonth(c, t);
+        const want = o.month && o.month >= start ? o.month : start;
+        return Array.from({ length: n }, (_, k) => { const m = K.ymAdd(start, k); return rowHtml(c, ccy, m, m === want); }).join("")
+          + (n < 12 ? `<button type="button" class="linkbtn" id="puMore" style="margin-top:var(--s2)">Sonraki 6 ay</button>` : "");
+      }
       const list = [];
       cards.forEach(c => K.accountsOf(c).forEach(ccy => {
-        const cut = K.cutDateOf({ month }, c);
-        if (cut <= t) return;                                   // bu ayın ekstresi zaten kesildi
-        const isNext = month === K.nextPeriodMonth(c, t);
-        const row = periodRow(c, ccy, month);
-        const inst = K.instSum(DB, c.id, ccy, month);
-        const cur = row ? (row.estimate ? row.st.amount : (row.basis === "new" ? row.st.amount : row.fresh)) : "";
-        const upd = row && row.st.updated ? " · son güncelleme " + K.fmtDate(row.st.updated) : "";
-        const pnd = ccy === K.accountsOf(c)[0] ? K.cardPending(DB, c.id) : { total: 0, items: [] };
-        const keep = row && row.estimate ? ` data-was="${row.st.amount}" data-wasincl="${row.st.instIncl ? 1 : ""}"` : "";
-        list.push(`<div class="batch-row"><div><div class="nm"><span style="width:10px;height:10px;border-radius:3px;background:${cardColor(c)}"></span>${esc(c.name)} ${ccyPill(ccy)}${isNext ? ' <span class="chip soon" style="font-size:10.5px;padding:1px 7px">dönem içi</span>' : ""}</div>
-          <div class="hint">kesim ${K.fmtDate(cut)} (${K.dayDiff(t, cut)} gün)${inst > 0 ? " · listedeki taksit " + K.fmt(inst, ccy) : ""}${upd}</div>
-          <div class="hint pv" data-pv="${c.id}|${ccy}"></div></div>
-          <div><input type="text" inputmode="decimal" data-acc="${c.id}|${ccy}" data-inst="${inst}" data-ccy="${ccy}"${keep} value="${cur !== "" ? String(cur).replace(".", ",") : ""}" placeholder="boş = taksit listesi">
-          </div></div>${pnd.total > 0 ? `<div class="pend-line">${ic("hourglass")} ${esc(c.name)} · bekleyen ${K.fmt(pnd.total, "TRY")} (${pnd.items.length} işlem) <button class="linkbtn" data-act="cardDetail" data-card="${c.id}">yönet</button></div>` : ""}`);
+        if (K.cutDateOf({ month }, c) > t) list.push(rowHtml(c, ccy, month, !list.length));   // kesilmiş ayı atla
       }));
       return list.join("") || `<div class="empty">Bu ay için kesilmemiş ekstre yok.</div>`;
     };
-    App.modal(`
-      ${mh("Ekstrelere gelecek tutarlar", "Bankanın uygulamasına baktıkça her kart için yaz. <b>Bu dönem</b> = dönem içi harcamalar; <b>ileri aylar</b> = bankada o ayın ekstresine yansıyacak görünen tutar. Hepsi limitten düşer.")}
-      <div class="row2">
-        <div><label class="lbl">Hangi ayın ekstreleri</label><select id="puMonth">${months.map(m => `<option value="${m}" ${m === month ? "selected" : ""}>${K.monthLabel(m)}${m === mainM ? " · bu dönem" : ""}</option>`).join("")}</select></div>
-        <div><label class="lbl">Yazdığın tutarlara taksitler dahil mi?</label>${segHtml("puIncl", [["no", "Hayır, eklensin"], ["yes", "Evet, dahil"]], month === mainM ? (DB.settings.periodInstIncl ? "yes" : "no") : "yes")}</div>
+    const m = App.modal(`
+      ${mh("Ekstrelere gelecek tutarlar", "Bankanın uygulamasında gördüğünü yaz: bu dönem için <b>dönem içi harcamalar</b>, ileri aylar için o ayın ekstresine yansıyacak tutar.")}
+      ${segHtml("puView", [["ay", "Aya göre"], ["kart", "Karta göre"]], view)}
+      <div style="margin-top:var(--s3)">
+        <select id="puMonth" aria-label="Hangi ay">${months.map(x => `<option value="${x}" ${x === month ? "selected" : ""}>${K.monthLabel(x)}${x === mainM ? " · bu dönem" : ""}</option>`).join("")}</select>
+        <select id="puAcc" aria-label="Hangi kart">${accountOptions(acc)}</select>
       </div>
       <div id="puRows" style="margin-top:var(--s3)">${rowsHtml()}</div>
-      <div class="note" style="margin-top:var(--s2)"><b>Enter</b> sonraki karta geçer, son satırda kaydeder. Kutuyu boşaltırsan o kart için yazdığın tutar silinir ve o ay yine taksit listesinden hesaplanır. İşlem yazabilirsin: 3500+250.</div>
-      <div class="btnrow"><button class="btn" id="puSave">Kaydet</button><button class="btn ghost" data-close>Vazgeç</button></div>
+      <div class="note" style="margin-top:var(--s2)">Kutudan çıkınca kendisi kaydeder, <b>Enter</b> sonrakine geçer. Kutuyu boşaltırsan yazdığın tutar silinir. İşlem yazabilirsin: 3500+250.</div>
+      <div class="btnrow"><button class="btn" data-close>Bitti</button></div>
     `, { wide: true });
-    const m = $("#modal");
-    /* tutarı değişmeyen kartın "taksitler dahil mi" işareti korunur */
-    const untouched = (inp, v) => inp.dataset.was !== undefined && Math.abs(+inp.dataset.was - v) < K.EPS;
-    const pv = () => {
-      const seg = segVal("puIncl") === "yes";
-      $$("#puRows input[data-acc]").forEach(inp => {
-        const box = m.querySelector(`[data-pv="${inp.dataset.acc}"]`);
-        const v = K.calc(inp.value), inst = +inp.dataset.inst || 0, cc = inp.dataset.ccy;
-        if (!inp.value.trim() || isNaN(v)) { box.textContent = inst > 0 ? "yazmazsan taksit listesi sayılır: " + K.fmt(inst, cc) : ""; return; }
-        const inc = untouched(inp, v) ? !!inp.dataset.wasincl : seg;
-        box.innerHTML = `→ ${K.monthLabel(month)} ekstresine eklenecek <b>${K.fmt(inc ? Math.max(v, inst) : v + inst, cc)}</b>${inc && inst > v + K.EPS ? " (yazdığın taksitlerden az, taksitler sayılır)" : ""}${!inc && inst > 0 ? ` (${K.fmt(v, cc)} + taksit ${K.fmt(inst, cc)})` : ""}`;
-      });
+
+    const pv = (inp, saved) => {
+      const box = $(".pv", inp.closest(".batch-row")), v = K.calc(inp.value), inst = +inp.dataset.inst || 0, cc = inp.dataset.ccy, inc = !!inp.dataset.inc;
+      const ok = saved ? `<b class="ok">✓ ${saved}</b> · ` : "";
+      if (!inp.value.trim()) { box.innerHTML = ok + (inst > 0 ? "taksitler sayılır: " + K.fmt(inst, cc) : ""); return; }
+      if (isNaN(v)) { box.innerHTML = `<span class="bad">tutar okunamadı, kaydedilmedi</span>`; return; }
+      box.innerHTML = `${ok}ekstreye eklenecek <b>${K.fmt(inc ? Math.max(v, inst) : v + inst, cc)}</b>${inc && inst > v + K.EPS ? " (yazdığın taksitlerden az, taksitler sayılır)" : ""}${!inc && inst > 0 ? ` (${K.fmt(v, cc)} + taksit ${K.fmt(inst, cc)})` : ""}`;
     };
-    const bindRows = () => { $$("#puRows input").forEach(i => { App.attachCalc(i); i.addEventListener("input", pv); }); pv(); };
-    App.bindSeg(m, pv);
-    bindRows();
-    $("#puMonth").onchange = () => {
-      month = val("puMonth");
-      const inc = month === mainM ? (DB.settings.periodInstIncl ? "yes" : "no") : "yes";
-      const seg = $("#puIncl"); seg.dataset.value = inc; $$("button", seg).forEach(b => b.classList.toggle("on", b.dataset.v === inc));
+    /* satırı kaydet; hiçbir şey değişmediyse dokunma */
+    const saveRow = (inp, force) => {
+      const DB = App.DB, raw = inp.value.trim(), [cid, cc] = inp.dataset.acc.split("|"), mo = inp.dataset.m;
+      if (!force && raw === inp.dataset.saved) return;
+      const ex = DB.statements.find(s => s.cardId === cid && s.ccy === cc && s.month === mo);
+      if (!raw) {
+        inp.dataset.saved = raw;
+        if (!ex || !ex.estimate) return;
+        DB.statements = DB.statements.filter(s => s !== ex);
+        App.commit(); pv(inp, "silindi"); return;
+      }
+      const v = K.round2(K.calc(raw)); if (isNaN(v)) { pv(inp); return; }
+      inp.dataset.saved = raw;
+      const inc = !!inp.dataset.inc;
+      if (ex && Math.abs(ex.amount - v) < K.EPS && ex.basis === "new" && (!ex.estimate || !!ex.instIncl === inc)) { pv(inp); return; }
+      const st = ex || { id: K.uid("s"), cardId: cid, ccy: cc, month: mo };
+      Object.assign(st, { amount: v, basis: "new", estimate: true, instIncl: inc, updated: K.isoDate(t) }); clearBumps(st.id);
+      delete st.cutDate; delete st.dueDate; delete st.minPay;
+      if (!ex) DB.statements.push(st);
+      App.flash = { card: cid, ccy: cc, t: Date.now() };
+      App.commit(); pv(inp, "kaydedildi");
+    };
+    const inputs = () => $$("#puRows input[data-acc]");
+    const flush = () => inputs().forEach(i => saveRow(i));
+    const bindRows = () => {
+      inputs().forEach(i => {
+        App.attachCalc(i); i.dataset.saved = i.value.trim(); pv(i);
+        i.addEventListener("input", () => pv(i));
+        i.addEventListener("blur", () => { if (i.isConnected) saveRow(i); });
+        const ch = $("input[type=checkbox]", i.closest(".batch-row"));
+        if (ch) ch.onchange = () => {
+          i.dataset.inc = ch.checked ? "1" : "";
+          if (i.dataset.m === K.nextPeriodMonth(K.cardById(App.DB, i.dataset.acc.split("|")[0]), t)) App.DB.settings.periodInstIncl = ch.checked;
+          if (i.value.trim()) saveRow(i, true); else pv(i);
+        };
+      });
+      const more = $("#puMore"); if (more) more.onclick = () => { flush(); n = 12; draw(false); };
+    };
+    const draw = focus => {
+      $("#puMonth").classList.toggle("hidden", view !== "ay"); $("#puAcc").classList.toggle("hidden", view !== "kart");
       $("#puRows").innerHTML = rowsHtml(); bindRows();
+      const f = focus && $("#puRows [autofocus]"); if (f) { f.focus(); f.select(); }
     };
-    $("#puSave").onclick = () => {
-      const inc = segVal("puIncl") === "yes";
-      if (month === mainM) DB.settings.periodInstIncl = inc;
-      let n = 0, del = 0;
-      const today = K.isoDate(App.today());
-      $$("#puRows input[data-acc]").forEach(inp => {
-        const [cid, cc] = inp.dataset.acc.split("|");
-        const existing = DB.statements.find(s => s.cardId === cid && s.ccy === cc && s.month === month);
-        if (!inp.value.trim()) {
-          if (existing && existing.estimate) { DB.statements = DB.statements.filter(s => s !== existing); del++; }
-          return;
-        }
-        const v = K.round2(K.calc(inp.value)); if (isNaN(v)) return;
-        if (existing && !existing.estimate && Math.abs(existing.amount - v) < K.EPS && existing.basis === "new") return;
-        if (existing && untouched(inp, v)) { existing.updated = today; n++; return; }
-        const st = existing || { id: K.uid("s"), cardId: cid, ccy: cc, month };
-        Object.assign(st, { amount: v, basis: "new", estimate: true, instIncl: inc, updated: today }); clearBumps(st.id);
-        delete st.cutDate; delete st.dueDate; delete st.minPay;
-        if (!existing) DB.statements.push(st);
-        n++;
-      });
-      App.closeModal(); App.commit(n ? K.monthLabel(month) + ": " + n + " kart güncellendi" + (del ? " · " + del + " kayıt silindi" : "") : (del ? del + " kayıt silindi" : "Değişiklik yok"));
-    };
+    draw(false);
+    App.onModalLeave = flush;
+    App.bindSeg(m, (id, v) => { if (v !== view) { flush(); view = v; draw(true); } });
+    $("#puMonth").onchange = () => { flush(); month = val("puMonth"); draw(true); };
+    $("#puAcc").onchange = () => { flush(); acc = val("puAcc"); draw(true); };
   }
 
   const hasFx = c => K.accountsOf(c).some(x => x !== "TRY");
@@ -424,86 +453,6 @@
           : `<div class="note" style="padding:8px 0">Bekleyen işlem yok.</div>`}
         <button class="fc-add" style="width:100%;margin:var(--s2) 0" data-act="pendNew" data-card="${c.id}">+ Bekleyen ekle</button>
       </div>`;
-  }
-
-  /* ---------- tek kart · herhangi bir ileri ay için tutar ---------- */
-  /* sıradaki dönem = "dönem içi harcama"; daha ileri aylar = bankanın uygulamasında o ay için görünen tutar */
-  function monthOptions(card, sel) {
-    const t = App.today(), start = K.nextPeriodMonth(card, t);
-    const ms = []; for (let k = 0; k < 12; k++) ms.push(K.ymAdd(start, k));
-    if (sel && !ms.includes(sel) && sel > start) ms.push(sel);
-    return ms.map((m, k) => `<option value="${m}" ${m === sel ? "selected" : ""}>${K.monthLabel(m)} ekstresi${k === 0 ? " · bu dönem" : ""}</option>`).join("");
-  }
-  function openPeriodOne(o) {
-    const DB = App.DB, t = App.today();
-    o = o || {};
-    if (!activeCards().length) return toast("Önce bir kart ekle");
-    const c0 = o.card ? K.cardById(DB, o.card) : activeCards()[0];
-    const ccy0 = o.ccy && K.accountsOf(c0).includes(o.ccy) ? o.ccy : K.accountsOf(c0)[0];
-    const m0 = o.month && o.month >= K.nextPeriodMonth(c0, t) ? o.month : K.nextPeriodMonth(c0, t);
-    App.modal(`
-      ${mh("Ekstreye gelecek tutar", "Bu dönem için: bankanın uygulamasındaki <b>dönem içi harcamalar</b>. İleri aylar için: bankada o ayın ekstresine yansıyacak görünen tutar (taksitler vb.).")}
-      <div class="row2">
-        <div><label class="lbl">Kart · hesap</label><select id="eAcc">${accountOptions(c0.id + "|" + ccy0)}</select></div>
-        <div><label class="lbl">Hangi ekstre</label><select id="eMonth">${monthOptions(c0, m0)}</select></div>
-      </div>
-      <div id="eInfo"></div>
-      <label class="lbl" id="eAmtLbl">Tutar</label>
-      <input type="text" id="eAmt" class="big" inputmode="decimal" placeholder="0,00" autofocus>
-      <label class="lbl">Bu tutar o ayın taksitlerini içeriyor mu?</label>
-      ${segHtml("eIncl", [["no", "Hayır — taksitler eklensin"], ["yes", "Evet — dahil"]], "no")}
-      <div id="ePrev" class="note box" style="margin-top:var(--s3)"></div>
-      <div class="btnrow"><button class="btn" id="eSave">Kaydet</button><button class="btn danger hidden" id="eDel">Kaydı sil</button><button class="btn ghost" data-act="periodUpdate">Tüm kartlar</button><button class="btn ghost" data-close>Vazgeç</button></div>
-    `);
-    const m = $("#modal");
-    App.attachCalc($("#eAmt"));
-    let row = null, month = null;
-    const setIncl = v => { const seg = $("#eIncl"); seg.dataset.value = v; $$("button", seg).forEach(b => b.classList.toggle("on", b.dataset.v === v)); };
-    const load = (keepMonth) => {
-      const [cid, cc] = val("eAcc").split("|"), c = K.cardById(DB, cid);
-      if (!keepMonth) { const cur = val("eMonth"); $("#eMonth").innerHTML = monthOptions(c, cur >= K.nextPeriodMonth(c, t) ? cur : null); }
-      month = val("eMonth");
-      const isNext = month === K.nextPeriodMonth(c, t);
-      $("#eAmtLbl").textContent = isNext ? "Dönem içi harcamalar toplamı" : K.monthLabel(month) + " ekstresine gelecek tutar (bankada görünen)";
-      row = periodRow(c, cc, month);
-      $("#eAmt").dataset.ccy = cc;
-      $("#eAmt").value = row ? String(row.estimate ? row.st.amount : (row.basis === "new" ? row.st.amount : row.fresh)).replace(".", ",") : "";
-      setIncl(row && row.estimate ? (row.st.instIncl ? "yes" : "no") : (isNext ? (DB.settings.periodInstIncl ? "yes" : "no") : "yes"));
-      $("#eDel").classList.toggle("hidden", !row);
-      upd();
-    };
-    const upd = () => {
-      const [cid, cc] = val("eAcc").split("|"), c = K.cardById(DB, cid);
-      const cut = K.cutDateOf({ month }, c);
-      const insts = K.instFor(DB, month).filter(x => x.t.cardId === cid && x.t.ccy === cc);
-      const inst = insts.reduce((a, x) => a + x.amount, 0);
-      $("#eInfo").innerHTML = `<div class="note box" style="margin-top:var(--s3)"><b>${K.monthLabel(month)} ekstresi</b> · kesim ${K.fmtDate(cut, true)} (${K.dayDiff(t, cut)} gün sonra)${row && row.st.updated ? " · son güncelleme " + K.fmtDate(row.st.updated) : ""}${insts.length ? `<br>Listendeki taksitler bu ay: ${insts.map(x => esc(x.t.desc) + (x.pulled ? " (kalan " + x.n + ", erken kapatma)" : " " + x.idx + "/" + x.t.count) + " · " + K.fmt(x.amount, cc)).join(", ")} = <b>${K.fmt(inst, cc)}</b>` : "<br>Listende bu aya düşen taksit yok."}</div>`;
-      const v = K.calc(val("eAmt")), inc = segVal("eIncl") === "yes";
-      $("#ePrev").innerHTML = isNaN(v) ? (inst > 0 ? `Tutar yazmazsan bu ay listendeki taksitler sayılır: <b>${K.fmt(inst, cc)}</b>` : "Tutarı yazınca bu ekstreye ne ekleneceğini burada görürsün.")
-        : `${K.monthLabel(month)} ekstresine eklenecek <b>${K.fmt(inc ? Math.max(v, inst) : v + inst, cc)}</b>${!inc && inst > 0 ? ` = ${K.fmt(v, cc)} + taksit ${K.fmt(inst, cc)}` : ""}${inc && inst > 0 ? ` <span class="faint">(${inst > v + K.EPS ? "yazdığın tutar taksitlerden az, taksitler sayılır" : "taksitler bu tutarın içinde sayıldı"})</span>` : ""}`;
-    };
-    App.bindSeg(m, upd);
-    $("#eAcc").onchange = () => load(false); $("#eMonth").onchange = () => load(true); $("#eAmt").addEventListener("input", upd);
-    load(true);
-    $("#eSave").onclick = () => {
-      const v = K.round2(K.calc(val("eAmt")));
-      if (isNaN(v)) return toast("Geçerli bir tutar gir");
-      const [cid, cc] = val("eAcc").split("|"), c = K.cardById(DB, cid);
-      const inc = segVal("eIncl") === "yes";
-      if (month === K.nextPeriodMonth(c, t)) DB.settings.periodInstIncl = inc;
-      const ex = DB.statements.find(s => s.cardId === cid && s.ccy === cc && s.month === month);
-      const st = ex || { id: K.uid("s"), cardId: cid, ccy: cc, month };
-      Object.assign(st, { amount: v, basis: "new", estimate: true, instIncl: inc, updated: K.isoDate(t) }); clearBumps(st.id);
-      delete st.cutDate; delete st.dueDate; delete st.minPay;
-      if (!ex) DB.statements.push(st);
-      App.flash = { card: cid, ccy: cc, t: Date.now() };
-      App.closeModal(); App.commit(K.monthLabel(month) + " ekstresi için tutar kaydedildi");
-    };
-    $("#eDel").onclick = () => {
-      if (!row) return;
-      const s = App.snap(); DB.statements = DB.statements.filter(x => x.id !== row.id);
-      App.closeModal(); App.commit("Kayıt silindi — bu ay yine taksit listesinden hesaplanır", s);
-    };
   }
 
   /* ---------- taksit ---------- */
@@ -696,5 +645,5 @@
     const up = $("#siUnpull"); if (up) up.onclick = () => { const s0 = App.snap(); stmtBump(x, -1); delete x.pullAt; delete x.pullAmount; stmtBump(x, 1); App.closeModal(); App.commit("Erken kapatma geri alındı", s0); };
   }
 
-  Object.assign(I, { openPayment, openStatement, openBatch, periodRow, openPeriodUpdate, hasFx, pendOld, openPending, openPendingPost, pendingListHtml, monthOptions, openPeriodOne, openInstForm, openConvert, stmtBump, clearBumps, bumpOf, openStmtInst });
+  Object.assign(I, { openPayment, openStatement, openBatch, periodRow, openPeriodUpdate, hasFx, pendOld, openPending, openPendingPost, pendingListHtml, openInstForm, openConvert, stmtBump, clearBumps, bumpOf, openStmtInst });
 })();

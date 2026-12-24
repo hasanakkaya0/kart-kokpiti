@@ -87,7 +87,10 @@
     document.body.classList.toggle("kd-open", on);
     $$("#page-kartlar .ccard[data-card]").forEach(x => x.classList.toggle("sel", on && x.dataset.card === cardId));
   };
+  /* pencere kapanmadan / içeriği değişmeden önce yarım kalan satırı kaydetmek için (dönem içi penceresi) */
+  const leaveModal = () => { const f = App.onModalLeave; App.onModalLeave = null; if (f) f(); };
   App.modal = function (html, opts) {
+    leaveModal();
     if (App.kdCard && !(opts && opts.keepSide)) App.setSideDetail(null);
     const m = $("#modal");
     /* panel zaten açıksa (ör. destede başka karta geçiş) yeniden kayarak girmesin, yalnızca içerik değişsin */
@@ -104,6 +107,7 @@
     return m;
   };
   App.closeModal = () => {
+    leaveModal();
     if (App.kdCard) App.setSideDetail(null);
     $("#modalBg").classList.remove("open"); $("#modal").innerHTML = "";
     const lf = App.lastFocus; App.lastFocus = null;
@@ -487,7 +491,6 @@
   const openPeriodUpdate = (...a) => App.I.openPeriodUpdate(...a);
   const openPending = (...a) => App.I.openPending(...a);
   const openPendingPost = (...a) => App.I.openPendingPost(...a);
-  const openPeriodOne = (...a) => App.I.openPeriodOne(...a);
   const openInstForm = (...a) => App.I.openInstForm(...a);
   const openConvert = (...a) => App.I.openConvert(...a);
   const openStmtInst = (...a) => App.I.openStmtInst(...a);
@@ -534,15 +537,15 @@
     editStatement: d => {
       const st = App.DB.statements.find(x => x.id === d.id);
       const c = st && K.cardById(App.DB, st.cardId);
-      if (st && st.estimate && c && K.cutDateOf(st, c) > App.today()) return openPeriodOne({ card: st.cardId, ccy: st.ccy });
+      if (st && st.estimate && c && K.cutDateOf(st, c) > App.today()) return openPeriodUpdate({ card: st.cardId, ccy: st.ccy, month: st.month });
       openStatement({ id: d.id });
     },
-    periodUpdate: d => openPeriodUpdate(d && d.month),
+    periodUpdate: d => openPeriodUpdate({ month: d && d.month }),
     pendNew: d => openPending(d && d.card, null),
     pendEdit: d => openPending(null, d.id),
     pendPost: d => openPendingPost(d.id),
     pendCancel: d => { const DB = App.DB, x = DB.pending.find(p => p.id === d.id); if (!x) return; const s = App.snap(); DB.pending = DB.pending.filter(p => p.id !== d.id); const open = $("#modalBg").classList.contains("open"); App.commit("Bekleyen silindi (iptal)", s); if (open) openCardDetail(x.cardId); },
-    periodOne: d => openPeriodOne({ card: d.card, ccy: d.ccy, month: d.month }),
+    periodOne: d => openPeriodUpdate({ card: d.card || activeCards().map(c => c.id)[0], ccy: d.ccy, month: d.month }),
     goInst: () => { App.setTab("kartlar"); setTimeout(() => { const h = $("#instSec"); if (h) h.scrollIntoView({ behavior: "smooth" }); }, 50); },
     batchStatement: () => openBatch(),
     newInst: d => openInstForm(null, d.card, d.ccy),

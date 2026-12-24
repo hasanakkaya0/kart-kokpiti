@@ -208,6 +208,7 @@
   }
 
   /* ================= harcama formu ================= */
+  const FAST_KEY = "kartTakip_shFast";   // hızlı giriş açık mı (cihaza özel, varsayılan açık)
   function openSharedForm(id) {
     const DB = App.DB, S = DBs();
     const e = id ? S.entries.find(x => x.id === id) : null;
@@ -219,22 +220,24 @@
     const sp = e ? (e.split || { mode: "half" }) : { mode: L.splitMode || "half" };
     const tripSel = e ? (e.tripId || "") : (App.sh.trip !== "all" && App.sh.trip !== "none" ? App.sh.trip : (L.tripId || ""));
     const cat = e ? e.cat : "";
+    let fast = !e && localStorage.getItem(FAST_KEY) !== "0";   // Enter: tutar → tarih → kaydet ve yenisi
     App.modal(`
       ${App.mh(e ? "Harcamayı düzenle" : "Ortak harcama ekle")}
+      ${e ? "" : `<label class="check"><input type="checkbox" id="hFast" ${fast ? "checked" : ""}> <span>Hızlı giriş <span class="faint">tutar → Enter → tarih → Enter → kaydedip yenisini açar</span></span></label>`}
       ${people().length > 1 ? `<label class="lbl">Kiminle</label><select id="hP">${people().map(x => `<option value="${x.id}" ${x.id === p.id ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</select>` : `<input type="hidden" id="hP" value="${p.id}">`}
       <label class="lbl">Tutar</label>
       <div style="display:grid;grid-template-columns:1fr auto;gap:10px;align-items:start">
         <input type="text" id="hAmt" class="big" inputmode="decimal" value="${e ? String(e.amount).replace(".", ",") : ""}" placeholder="0,00" autofocus>
         ${App.segHtml("hCcy", [["TRY", "₺"], ["EUR", "€"], ["USD", "$"]], ccy)}
       </div>
-      <div class="note" style="margin-top:var(--s1)">İade için eksi tutar gir (ör. -14).</div>
+      <div class="note" id="hAmtNote" style="margin-top:var(--s1)">İade için eksi tutar gir (ör. -14).</div>
       <label class="lbl">Nerede / ne için</label>
       <input type="text" id="hPlace" value="${e ? esc(e.place || "") : ""}" placeholder="ör. Paradise Beach" list="hPlaces">
       <datalist id="hPlaces">${[...new Set(S.entries.map(x => x.place).filter(Boolean))].slice(-80).map(x => `<option value="${esc(x)}">`).join("")}</datalist>
       <label class="lbl">Kategori</label>
       <div class="chips" id="hCat">${S.categories.map(c => `<button type="button" data-v="${esc(c)}" class="${c === cat ? "on" : ""}">${esc(c)}</button>`).join("")}</div>
-      <div class="row2">
-        <div><label class="lbl">Tarih</label><input type="date" id="hDate" value="${e ? e.d : (L.d || K.isoDate(App.today()))}"></div>
+      <div class="row2" id="hDateRow">
+        <div id="hDateBox"><label class="lbl">Tarih</label><input type="date" id="hDate" value="${e ? e.d : (L.d || K.isoDate(App.today()))}"></div>
         <div><label class="lbl">Gezi <span class="opt">(opsiyonel)</span></label><select id="hTrip"><option value="">— Yok —</option>${S.trips.filter(t => !t.archived || t.id === tripSel).map(t => `<option value="${t.id}" ${t.id === tripSel ? "selected" : ""}>${ic("plane")} ${esc(t.name)}</option>`).join("")}<option value="__new">+ Yeni gezi…</option></select></div>
       </div>
       <input type="text" id="hNewTrip" class="hidden" style="margin-top:var(--s2)" placeholder="Yeni gezi adı, ör. Kos Temmuz">
@@ -287,6 +290,24 @@
       $("#hPreview").innerHTML = `Senin payın <b>${K.fmt(mine, b.ccy)}</b> · ${esc(pp.name)}'in payı <b>${K.fmt(theirs, b.ccy)}</b><br>` +
         (imp > K.EPS ? `→ <b class="ok">${esc(pp.name)} sana ${K.fmt(imp, b.ccy)} borçlanır</b>` : imp < -K.EPS ? `→ <b class="info">Sen ${esc(pp.name)}'e ${K.fmt(-imp, b.ccy)} borçlanırsın</b>` : "→ dengeyi değiştirmez");
     };
+    const applyFast = () => {
+      if (fast) $("#hAmtNote").after($("#hDateBox")); else $("#hDateRow").prepend($("#hDateBox"));
+      $("#hDateRow").style.gridTemplateColumns = fast ? "1fr" : "";
+      const s = $("#hSave"), sn = $("#hSaveNew"); if (!sn) return;
+      s.classList.toggle("ghost", fast); sn.classList.toggle("ghost", !fast);
+      if (fast) s.before(sn); else sn.before(s);
+    };
+    if (!e) {
+      applyFast();
+      $("#hFast").onchange = ev => { fast = ev.target.checked; localStorage.setItem(FAST_KEY, fast ? "1" : "0"); applyFast(); $("#hAmt").focus(); };
+      const onEnter = (id, fn) => $(id).addEventListener("keydown", ev => {
+        if (!fast || ev.key !== "Enter" || ev.shiftKey || ev.ctrlKey || ev.metaKey || ev.isComposing) return;
+        ev.preventDefault(); ev.stopPropagation(); if (!ev.repeat) fn();
+      });
+      onEnter("#hAmt", () => { if (build().amount) $("#hDate").focus(); else App.toast("Geçerli bir tutar gir"); });
+      onEnter("#hDate", () => save(true));
+      if (fast) $("#hAmt").focus();   // telefonda da klavye açılsın
+    }
     App.bindSeg(m, upd);
     ["hAmt", "hCVal"].forEach(x => $("#" + x).addEventListener("input", upd));
     if ($("#hP").tagName === "SELECT") $("#hP").onchange = upd;
@@ -309,7 +330,7 @@
       if (e) Object.assign(e, data); else S.entries.push(Object.assign({ id: K.uid("e") }, data));
       App.sh.last = { ccy: data.ccy, paidBy: data.paidBy, splitMode: data.split.mode === "pct" ? "custom" : data.split.mode, tripId, cardId: data.cardId, d: data.d, city: data.city };
       App.sh.personId = data.personId;
-      App.commit(e ? "Harcama güncellendi" : "Harcama eklendi");
+      App.commit(e ? "Harcama güncellendi" : K.fmt(data.amount, data.ccy) + " · " + K.fmtDate(data.d) + " harcaması eklendi");
       if (again) { openSharedForm(null); } else App.closeModal();
     };
     $("#hSave").onclick = () => save(false);
