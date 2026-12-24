@@ -28,12 +28,28 @@ function findChrome() {
   if (!c) throw new Error("Chrome bulunamadı; CHROME=<yol> ver");
   return c;
 }
+/* yavaş makinede (GitHub) Chrome bazen açılamıyor: 30 sn bekle, olmazsa temiz bir profille yeniden dene */
+async function start() {
+  let why = "";
+  for (let n = 1; n <= 3; n++) {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "kk-ui-")), pf = path.join(dir, "DevToolsActivePort");
+    const proc = spawn(findChrome(), ["--headless=new", "--remote-debugging-port=0", "--user-data-dir=" + dir, "--no-first-run", "--lang=tr", ...(process.env.CI ? ["--no-sandbox"] : []), "about:blank"], { stdio: ["ignore", "ignore", "pipe"] });
+    let err = "", dead = false;
+    proc.stderr.on("data", d => { err = (err + d).slice(-600); });
+    proc.once("exit", () => { dead = true; });
+    for (let i = 0; i < 300 && !dead; i++) {
+      const s = fs.existsSync(pf) ? fs.readFileSync(pf, "utf8") : "";
+      if (s.includes("\n")) return { dir, proc, addr: s.trim().split("\n") };
+      await sleep(100);
+    }
+    proc.kill("SIGKILL");
+    why = `${dead ? "hemen kapandı" : "30 sn'de açılmadı"}. ${err.trim()}`;
+    console.log(`Chrome ${n}. denemede ${why}`);
+  }
+  throw new Error("Chrome açılamadı: " + why);
+}
 async function launch() {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "kk-ui-"));
-  const proc = spawn(findChrome(), ["--headless=new", "--remote-debugging-port=0", "--user-data-dir=" + dir, "--no-first-run", "--lang=tr", ...(process.env.CI ? ["--no-sandbox"] : []), "about:blank"], { stdio: "ignore" });
-  const pf = path.join(dir, "DevToolsActivePort");
-  for (let i = 0; i < 100 && !(fs.existsSync(pf) && fs.readFileSync(pf, "utf8").includes("\n")); i++) await sleep(100);
-  const [port, wsPath] = fs.readFileSync(pf, "utf8").trim().split("\n");
+  const { dir, proc, addr: [port, wsPath] } = await start();
   const ws = new WebSocket(`ws://127.0.0.1:${port}${wsPath}`);
   await new Promise((r, j) => { ws.onopen = r; ws.onerror = () => j(new Error("Chrome'a bağlanılamadı")); });
   let id = 0; const wait = new Map(), handlers = new Map();
