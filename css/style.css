@@ -948,3 +948,32 @@ body.file-drop::after{content:"Yedek dosyasını bırak (.json)";position:fixed;
   .topbar .spacer{grid-row:3}
   #syncWarn{grid-column:1/-1;grid-row:3;align-self:end;justify-self:start;margin:0 6px var(--s3)}
 }
+
+/* ---------- Kartlar: üst satır, taksit satırı, kart detayı (telefonda sıkışık düzen) ---------- */
+.khead{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:var(--s4)}
+.khead .btnrow{margin:0}
+.dacts{margin:0 0 var(--s4)}
+.inst-row{display:grid;grid-template-columns:4px minmax(0,1fr) auto;gap:2px var(--s3);padding:var(--s3) 0;border-top:1px solid var(--line);align-items:baseline;cursor:pointer}
+.inst-row:first-child{border-top:0}
+.inst-row .bar{grid-row:1/4;align-self:stretch;border-radius:4px;background:var(--bank)}
+.inst-row b{font-size:15px;font-weight:650}
+.inst-row .n{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.inst-row small{font-size:12.5px;font-weight:500;color:var(--ink-2)}
+.inst-row .num{text-align:right}
+.inst-row .progress{grid-column:2/4;height:3px;margin-top:var(--s1);background:var(--line-2)}
+.inst-done{border-top:1px solid var(--line)}
+.inst-done > summary{padding:var(--s3) 0;font-size:13.5px;font-weight:600;color:var(--ink-2);cursor:pointer}
+@media (max-width:620px){
+  .khead{flex-wrap:nowrap;margin-bottom:var(--s3)}
+  .khead .btn{display:none}   /* hepsi + menüsünde; kart eklemek için destenin altındaki satır */
+  .cardgrid .ccard.add{min-height:44px;margin-top:0;flex-direction:row;border:0;background:none;box-shadow:none;color:var(--accent);font-size:14px}
+  .cardgrid .ccard.add .plus{font-size:18px}
+  .deck .ccard:not(:first-child):not(.add){margin-top:-68px}
+  .inst-list{padding:var(--s1) var(--s4)}
+  .no-phone{display:none}
+  .dhead .btn{padding:var(--s2) 10px}
+  .dhead .figs{display:grid;grid-template-columns:1fr 1fr;gap:10px var(--s4);margin-top:var(--s3)}
+  .dacts{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
+  .dacts .btn{flex-direction:column;gap:5px;padding:10px 2px;font-size:11.5px;white-space:nowrap;min-width:0}
+  .dacts .btn svg{width:20px;height:20px;margin:0}
+}

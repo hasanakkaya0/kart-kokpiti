@@ -8,6 +8,7 @@
   const K = window.KT, App = window.App, I = App.I;
   const { ic, moneyHtml, COLORS, BANKS, persist, toast, mh, val, num, segVal, segHtml, activeCards, cardColor, ccyPill, accountOptions, currentStmtMonth, devirAt, limParts, hotAccounts, sharedNetTL, restructLeft, fmtTL0, rateText, chipClass, rateLine, esc, $, $$, loadDB, initTheme } = I;
   const fetchRates = (...a) => I.fetchRates(...a);
+  const isPhone = () => window.matchMedia("(max-width:620px)").matches;   // style.css'teki telefon kırılması
   /* ================= KARTLAR ================= */
   function cardTile(c) {
     const DB = App.DB, t = App.today();
@@ -56,17 +57,26 @@
     const act = activeCards(), arch = DB.cards.filter(c => c.archived);
     const nowYM = K.ymOf(t);
     const insts = DB.installments.slice().sort((a, b) => a.start < b.start ? -1 : 1);
-    const instHtml = insts.map(x => {
+    const phone = isPhone();
+    const instRow = x => {
       const c = K.cardById(DB, x.cardId);
       const done = K.instDone(x, nowYM);
       const left = (x.count - done) * x.per;
+      /* telefonda iki satır: ad + aylık, kart + kalan */
+      if (phone) return `<div class="inst-row" data-act="editInst" data-id="${x.id}" style="--bank:${cardColor(c)}"><span class="bar"></span>
+        <b class="n">${x.kind === "stmt" ? ic("puzzle") + " " : ""}${esc(x.desc)}</b><b class="num">${K.fmt(x.per, x.ccy)}<small>/ay</small></b>
+        <small>${c ? esc(c.name) : "?"} · ${x.pullAt ? "erken kapatıldı → " + K.monthLabel(x.pullAt, true) : done + "/" + x.count}</small><small class="num">kalan ${K.fmt(left, x.ccy)}</small>
+        <div class="progress"><i style="width:${Math.round(100 * done / x.count)}%"></i></div></div>`;
       return `<div class="item clickable" data-act="editInst" data-id="${x.id}" style="--bank:${cardColor(c)}"><span class="bar"></span>
         <div><div class="t">${x.kind === "stmt" ? ic("puzzle") + " " : ""}${esc(x.desc)} ${ccyPill(x.ccy)}${x.kind === "stmt" ? ` <span class="chip carry">ekstre taksiti · faiz ${K.fmt(x.per * x.count - x.principal, x.ccy)}</span>` : ""}</div><div class="m">${c ? esc(c.name) : "?"} · ${x.pullAt ? "erken kapatıldı → " + K.monthLabel(x.pullAt) + " ekstresi" : done + "/" + x.count + " taksit · başlangıç " + K.monthLabel(x.start, true)}</div>
         <div class="progress"><i style="width:${Math.round(100 * done / x.count)}%"></i></div></div>
         <div class="r"><div class="amt" style="font-size:16px">${K.fmt(x.per, x.ccy)}<small>/ay</small></div><div class="m">kalan ${K.fmt(left, x.ccy)}</div></div></div>`;
-    }).join("");
+    };
+    const ended = phone ? insts.filter(x => K.instDone(x, nowYM) >= x.count) : [];
+    const instHtml = insts.filter(x => !ended.includes(x)).map(instRow).join("")
+      + (ended.length ? `<details class="inst-done" data-fold="instDone"><summary>Biten taksitler (${ended.length})</summary>${ended.map(instRow).join("")}</details>` : "");
     el.innerHTML = `
-      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:var(--s4)">
+      <div class="khead">
         <div><h2 style="font-size:22px">Kartlarım</h2><div class="muted" style="font-size:14px">${act.length} aktif kart${arch.length ? " · " + arch.length + " arşivde" : ""}</div></div>
         <div class="btnrow" style="margin:0">${act.length > 1 ? `<div class="seg viewseg"><button type="button" data-act="cardView" data-v="deck" class="${App.cardView !== "grid" ? "on" : ""}">Deste</button><button type="button" data-act="cardView" data-v="grid" class="${App.cardView === "grid" ? "on" : ""}">Izgara</button></div>` : ""}<button class="btn ghost" data-act="periodUpdate">${ic("cart")} Dönem içi harcamalar</button><button class="btn ghost" data-act="batchStatement">${ic("layers")} Toplu ekstre gir</button><button class="btn" data-act="addCard">+ Kart ekle</button></div>
       </div>
@@ -86,6 +96,8 @@
       </div>
       </div>
     `;
+    App.fold = App.fold || {};
+    $$("details[data-fold]", el).forEach(d => { d.open = !!App.fold[d.dataset.fold]; d.addEventListener("toggle", () => { App.fold[d.dataset.fold] = d.open; }); });
     if (act.length > 1 && !matchMedia("(pointer:coarse)").matches) bindCardSort(el);
   }
   /* kart kutularını sürükleyerek sıralama (fareyle): bırakılan kartın önüne geçer, "Yeni kart" kutusuna bırakılırsa en sona */
@@ -225,11 +237,16 @@
       ${L.orphan.map(p => `<button class="btn sm ghost" style="margin:var(--s2) var(--s2) 0 0" data-act="delPayment" data-id="${p.id}">${K.fmtDate(p.d)} ödemesini sil</button>`).join("")}</div>` : "";
     const insts = DB.installments.filter(x => x.cardId === c.id && x.ccy === ccy);
     const nUp = upcomingRows(c.id, ccy).length, nPend = K.cardPending(DB, c.id).items.length;
+    const phone = isPhone();
+    const infoHtml = `<div class="note" style="margin-bottom:var(--s3)">Ekstre her ay <b>${c.cutDay}. gün</b> kesilir, son ödeme <b>${c.dueDay}. gün</b>.</div>
+      <details class="tip" style="margin-bottom:var(--s3)"><summary>ⓘ Kesilen ve kesilmemiş ekstre nedir?</summary><div class="note box"><b>Kesilen ekstre</b> = bankanın kesinleştirdiği borç: son ödeme tarihi ve asgarisi var, ödemelerin buraya yazılır. <b>Henüz kesilmemiş</b> = harcamaya devam ettiğin dönem; bankada gördüğün tutarı (dönem içi) ya da taksitleri yazarsın, kesilince bankadaki gerçek tutarı girersin.</div></details>`;   // telefonda en altta
+    /* telefonda yalnızca ana cümle görünür, dokununca açıklaması açılır */
+    const alertBox = (kind, icon, main, det) => `<div class="alert ${kind}"><span class="ic">${ic(icon)}</span><div class="grow ${phone ? "short" : ""}" ${phone ? 'data-act="alertMore"' : ""}>${main}<span class="det">. ${det}</span> <span class="exp">devamı</span></div></div>`;
     App.modal(`
       ${mh("Kart detayı")}
       <div class="dhead" style="--bank:${cardColor(c)}">
         <div class="row"><div><div class="n">${esc(c.name)}</div><div style="opacity:.85;font-size:13px">${esc(c.bank || "")}${c.last4 ? " · •••• " + esc(c.last4) : ""}</div></div>
-        <button class="btn sm" style="background:rgba(255,255,255,.18);color:#fff" data-act="editCard" data-card="${c.id}">${ic("edit")} Kartı düzenle</button></div>
+        <button class="btn sm" style="background:rgba(255,255,255,.18);color:#fff" data-act="editCard" data-card="${c.id}" aria-label="Kartı düzenle">${ic("edit")}<span class="no-phone"> Kartı düzenle</span></button></div>
         <input type="checkbox" id="dmoreChk" class="dchk" hidden>
         <div class="figs">
           <div><small>Güncel borç</small><b>${K.fmt(L.debt, ccy)}</b>${ccy !== "TRY" ? `<small style="opacity:.85">${K.rateFor(DB, K.ymOf(App.today()), ccy) ? "≈ " + K.fmt(K.toTL(DB, L.debt, ccy), "TRY") + " (kur " + String(K.rateFor(DB, K.ymOf(App.today()), ccy)).replace(".", ",") + ")" : "kur girilmemiş"}</small>` : ""}</div>
@@ -250,19 +267,21 @@
       ${(() => { if (!cur) return ""; const A = K.accrual(DB, c, L, L.rows.indexOf(cur), App.today()); if (!(A.full > K.EPS)) return "";
         return cur.rem > K.EPS
           ? (A.provisional
-            ? `<div class="alert warn"><span class="ic">${ic("fire")}</span><div class="grow"><b>Tamamını ${K.fmtDate(cur.due)}'e kadar ödemezsen faiz işler</b> — kalan ${K.fmt(cur.rem, ccy)}. Dönem borcu tam ödenmezse, son ödeme gününde kalan tutara kesimi izleyen günden (${K.fmtDate(new Date(+cur.cut + 864e5))}) itibaren faiz işler: bugüne kadar <b>${K.fmt(A.sofar, ccy)}</b>, başka ödeme yapmazsan ${K.fmtDate(A.nextCut)} kesimine kadar ≈ <b>${K.fmt(A.full, ccy)}</b>. Tamamını ödersen bu faiz hiç oluşmaz.</div></div>`
-            : `<div class="alert warn"><span class="ic">${ic("fire")}</span><div class="grow"><b>Bu hesapta faiz işliyor</b> — dönem borcu son ödeme gününe kadar tam ödenmediği için o gün kalan tutara kesimi izleyen günden itibaren faiz işler; sonraki ödemeler yapıldığı günden düşer${A.gapAtDue > K.EPS ? ", asgarinin ödenmeyen kısmına gecikme oranıyla" : ""}. Bugüne kadar <b>${K.fmt(A.sofar, ccy)}</b>; ${K.fmtDate(A.nextCut)} kesimine kadar başka ödeme yapmazsan ≈ <b>${K.fmt(A.full, ccy)}</b> ${K.MONTHS[A.nextCut.getMonth()]} ekstresine gelir. Bu kartla yeni harcama yapma.</div></div>`)
-          : `<div class="alert info"><span class="ic">${ic("soon")}</span><div class="grow"><b>${A.lateDays} gün geç kapandı</b> — dönem borcu son ödeme gününe kadar tam ödenmediği için kesimi izleyen günden kapattığın güne kadar ≈ <b>${K.fmt(A.full, ccy)}</b> faiz (vergili) işledi; ${K.MONTHS[A.nextCut.getMonth()]} ekstresine gelecek. Kesin rakamı o ekstreyi girerken "faiz" kutusuna yazabilirsin.</div></div>`; })()}
+            ? alertBox("warn", "fire", `<b>Tamamını ${K.fmtDate(cur.due)}'e kadar ödemezsen faiz işler:</b> kalan ${K.fmt(cur.rem, ccy)}, ${K.fmtDate(A.nextCut)} kesimine ≈ <b>${K.fmt(A.full, ccy)}</b>`,
+              `Dönem borcu tam ödenmezse, son ödeme gününde kalan tutara kesimi izleyen günden (${K.fmtDate(new Date(+cur.cut + 864e5))}) itibaren faiz işler; bugüne kadar <b>${K.fmt(A.sofar, ccy)}</b>. Tamamını ödersen bu faiz hiç oluşmaz.`)
+            : alertBox("warn", "fire", `<b>Faiz işliyor:</b> bugüne kadar <b>${K.fmt(A.sofar, ccy)}</b>, ${K.fmtDate(A.nextCut)} kesimine ≈ <b>${K.fmt(A.full, ccy)}</b>`,
+              `Dönem borcu son ödeme gününe kadar tam ödenmediği için o gün kalan tutara kesimi izleyen günden itibaren faiz işler; sonraki ödemeler yapıldığı günden düşer${A.gapAtDue > K.EPS ? ", asgarinin ödenmeyen kısmına gecikme oranıyla" : ""}. Başka ödeme yapmazsan kesimdeki tutar ${K.MONTHS[A.nextCut.getMonth()]} ekstresine gelir. Bu kartla yeni harcama yapma.`))
+          : alertBox("info", "soon", `<b>${A.lateDays} gün geç kapandı:</b> ≈ <b>${K.fmt(A.full, ccy)}</b> faiz ${K.MONTHS[A.nextCut.getMonth()]} ekstresine gelecek`,
+              `Dönem borcu son ödeme gününe kadar tam ödenmediği için kesimi izleyen günden kapattığın güne kadar faiz (vergili) işledi. Kesin rakamı o ekstreyi girerken "faiz" kutusuna yazabilirsin.`); })()}
       ${accs.length > 1 ? `<div class="seg ccytabs">${accs.map(a => `<button data-act="cardDetail" data-card="${c.id}" data-ccy="${a}" class="${a === ccy ? "on" : ""}">${a === "TRY" ? "TL hesabı" : a + " hesabı"}</button>`).join("")}</div>` : ""}
-      <div class="btnrow" style="margin-top:0;margin-bottom:var(--s4)">
-        <button class="btn" data-act="pay" data-card="${c.id}" data-ccy="${ccy}">${ic("card")} Ödeme ekle</button>
-        <button class="btn ghost" data-act="newStatement" data-card="${c.id}" data-ccy="${ccy}">${ic("receipt")} Ekstre ekle</button>
-        <button class="btn ghost" data-act="periodOne" data-card="${c.id}" data-ccy="${ccy}">${ic("cart")} Dönem içi harcama</button>
+      <div class="btnrow dacts">
+        <button class="btn" data-act="pay" data-card="${c.id}" data-ccy="${ccy}">${ic("card")} <span>Ödeme<span class="no-phone"> ekle</span></span></button>
+        <button class="btn ghost" data-act="newStatement" data-card="${c.id}" data-ccy="${ccy}">${ic("receipt")} <span>Ekstre<span class="no-phone"> ekle</span></span></button>
+        <button class="btn ghost" data-act="periodOne" data-card="${c.id}" data-ccy="${ccy}">${ic("cart")} <span>Dönem içi<span class="no-phone"> harcama</span></span></button>
         <button class="btn ghost" data-act="pendNew" data-card="${c.id}">${ic("hourglass")} Bekleyen</button>
-        <button class="btn ghost" data-act="newInst" data-card="${c.id}" data-ccy="${ccy}">+ Taksit</button>
+        <button class="btn ghost" data-act="newInst" data-card="${c.id}" data-ccy="${ccy}">${phone ? ic("layers") : "+"} Taksit</button>
       </div>
-      <div class="note" style="margin-bottom:var(--s3)">Ekstre her ay <b>${c.cutDay}. gün</b> kesilir, son ödeme <b>${c.dueDay}. gün</b>.</div>
-      <details class="tip" style="margin-bottom:var(--s3)"><summary>ⓘ Kesilen ve kesilmemiş ekstre nedir?</summary><div class="note box"><b>Kesilen ekstre</b> = bankanın kesinleştirdiği borç: son ödeme tarihi ve asgarisi var, ödemelerin buraya yazılır. <b>Henüz kesilmemiş</b> = harcamaya devam ettiğin dönem; bankada gördüğün tutarı (dönem içi) ya da taksitleri yazarsın, kesilince bankadaki gerçek tutarı girersin.</div></details>
+      ${phone ? "" : infoHtml}
       <div class="seg dtabs" role="tablist">
         <button type="button" data-dtab-btn="gelecek">Gelecek${nUp + nPend ? " <span class=\"cnt\">" + (nUp + nPend) + "</span>" : ""}</button>
         <button type="button" data-dtab-btn="ekstre">Ekstreler${rows.length ? " <span class=\"cnt\">" + rows.length + "</span>" : ""}</button>
@@ -280,6 +299,7 @@
       ${insts.length ? `<div class="dtab" data-dtab="taksit">
         <div class="sec-title" style="margin-top:var(--s2)"><h2>Bu hesabın taksitleri</h2></div>${insts.map(x => `<div class="kv-line"><span>${x.kind === "stmt" ? ic("puzzle") + " " : ""}${esc(x.desc)} · ${x.count} ay · ${K.monthLabel(x.start, true)}'dan</span><span class="num">${K.fmt(x.per, x.ccy)}/ay <button class="iconbtn sm" data-act="editInst" data-id="${x.id}">${ic("edit")}</button></span></div>`).join("")}
       </div>` : ""}
+      ${phone ? infoHtml : ""}
     `, { wide: true, keepSide: true });
     App.setSideDetail(App.tab === "kartlar" && window.matchMedia("(min-width:1100px)").matches ? c.id : null);
     App.route(c.id);

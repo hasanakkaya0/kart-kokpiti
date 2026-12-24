@@ -159,6 +159,20 @@ const tests = {
     eq("Ayşe'nin borcu yarısı", await pg.ev(`KT.sharedBalance(App.DB, "p").TRY`), 80.25);
   },
 };
+tests["kartlar · telefon"] = Object.assign(async pg => {
+  await pg.ev(`App.DB.installments.push({ id: "old", cardId: "b", ccy: "TRY", desc: "Biten", per: 100, count: 2, start: "2026-10" }); App.setTab("kartlar")`);
+  const vis = sel => `[...document.querySelectorAll('${sel}')].filter(x => x.checkVisibility()).length`;
+  eq("üst düğmeler gizli, yeni kart satırı duruyor", await pg.ev(`[${vis(".khead .btn")}, ${vis(".ccard.add")}]`), [0, 1]);
+  eq("taksitte kalan tutar görünür", await pg.ev(`document.querySelector(".inst-row").innerText.includes("kalan ₺3.600,00")`), true);
+  eq("biten taksit katlı", await pg.ev(`[${vis(".inst-row")}, document.querySelector(".inst-done > summary").innerText]`), [1, "Biten taksitler (1)"]);
+  await pg.click(".inst-done > summary"); await pg.until(`App.fold.instDone`); await pg.ev(`App.render()`);
+  eq("açılan liste yeniden çizimde açık kalır", await pg.ev(vis(".inst-row")), 2);
+  await pg.ev(`App.DB.payments = []; App.ACT.cardDetail({ card: "a" })`);
+  eq("beş işlem tek sırada", await pg.ev(`new Set([...document.querySelectorAll(".dacts .btn")].map(x => x.offsetTop)).size`), 1);
+  const det = `!!document.querySelector("#modal .alert .det").offsetParent`;
+  const before = await pg.ev(det); await pg.click("#modal .alert .grow");
+  eq("faiz açıklaması dokununca açılır", [before, await pg.ev(det)], [false, true]);
+}, { opts: { width: 375 } });
 /* her sayfadaki her düğmeye bas: hata vermesin, yana taşmasın */
 const SKIP = /^(export|import|reset|loadDemo|fetchRates|print|share|shShare|shMsg|undo|theme|toggleTheme)/;
 const smoke = (width, theme) => async pg => {
