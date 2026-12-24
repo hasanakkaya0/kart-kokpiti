@@ -566,6 +566,7 @@
     goReports: () => App.setTab("raporlar"),
     fetchRates: () => { App.closeModal(); fetchRates(); },
     editGroup: d => openGroupForm(d.id),
+    alertMore: (d, el) => el.classList.toggle("short"),
     delPayment: d => {
       const DB = App.DB, p = DB.payments.find(x => x.id === d.id); if (!p) return;
       const s = App.snap(); DB.payments = DB.payments.filter(x => x.id !== d.id && !(p.convId && x.convId === p.convId));

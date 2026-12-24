@@ -73,8 +73,8 @@
     const alerts = [];
     if (S.late.length > 2) {
       const gapTL = S.late.reduce((a, i) => a + (K.toTL(DB, i.row.minGap, i.ccy, nowYM) || 0), 0);
-      alerts.push(`<div class="alert bad"><span class="ic">${ic("late")}</span><div class="grow"><b>${S.late.length} hesapta son ödeme tarihi geçti</b> (${S.late.map(i => esc(i.card.name) + (i.ccy !== "TRY" ? " " + i.ccy : "")).join(", ")}) — toplam asgari eksik ≈ <b>${K.fmt(gapTL)}</b>. Yaptığın ödemeleri girmediysen şimdi gir; gerçekten ödenmediyse gecikme faizi işliyor.</div><button data-act="quickPay">Ödeme gir</button></div>`);
-    } else S.late.forEach(i => alerts.push(`<div class="alert bad"><span class="ic">${ic("late")}</span><div class="grow"><b>${esc(i.card.name)} ${i.ccy === "TRY" ? "" : i.ccy}</b> son ödeme tarihi ${-i.row.daysToDue} gün önce geçti — asgari eksik <b>${K.fmt(i.row.minGap, i.ccy)}</b>. Gecikme faizi işliyor ve sicile yansıyabilir.</div><button data-act="pay" data-card="${i.card.id}" data-ccy="${i.ccy}">Şimdi öde</button></div>`));
+      alerts.push(`<div class="alert bad"><span class="ic">${ic("late")}</span><div class="grow"><b>${S.late.length} hesapta son ödeme tarihi geçti</b><span class="det"> (${S.late.map(i => esc(i.card.name) + (i.ccy !== "TRY" ? " " + i.ccy : "")).join(", ")})</span> — toplam asgari eksik ≈ <b>${K.fmt(gapTL)}</b>.<span class="det"> Yaptığın ödemeleri girmediysen şimdi gir; gerçekten ödenmediyse gecikme faizi işliyor.</span></div><button data-act="quickPay">Ödeme gir</button></div>`);
+    } else S.late.forEach(i => alerts.push(`<div class="alert bad"><span class="ic">${ic("late")}</span><div class="grow"><b>${esc(i.card.name)} ${i.ccy === "TRY" ? "" : i.ccy}</b> son ödeme tarihi ${-i.row.daysToDue} gün önce geçti — asgari eksik <b>${K.fmt(i.row.minGap, i.ccy)}</b>.<span class="det"> Gecikme faizi işliyor ve sicile yansıyabilir.</span></div><button data-act="pay" data-card="${i.card.id}" data-ccy="${i.ccy}">Şimdi öde</button></div>`));
     /* yakın son ödeme: "Sıradaki iş" kartı zaten taşıyor; diğer kartlar için kart başına tek uyarı (TL + döviz birleşik) */
     const nextCard0 = (S.items.filter(i => i.row.rem > K.EPS && i.row.daysToDue >= 0)[0] || {}).card;
     {
@@ -98,12 +98,12 @@
         const v = H.reduce((a, h) => { const P = K.pendingLoad(DB, c, h.ccy, t); const r = P.periodRow; const sp = r ? (r.estimate ? r.spend : Math.max(0, r.fresh)) : 0; return a + (K.toTL(DB, sp, h.ccy, nowYM) || 0); }, 0);
         return v > K.EPS ? { c, v } : null;
       }).filter(Boolean);
-      if (hot.length) alerts.push(`<div class="alert warn"><span class="ic">${ic("fire")}</span><div class="grow"><b>${hot.map(h => esc(h.c.name)).join(", ")}</b> kartında faiz işlerken bu dönem <b>${K.fmt(hot.reduce((a, h) => a + h.v, 0))}</b> yeni harcama var. Faiz işleyen kartla harcamak borcu büyütür ve sonraki ekstreyi üst faiz kademesine taşıyabilir.${spendC && !hot.some(h => h.c.id === spendC.id) ? ` Harcamaları <b>${esc(spendC.name)}</b>'a topla.` : spendC ? "" : " Bir kartı \"harcama kartım\" olarak işaretleyip harcamaları ona toplayabilirsin."}</div><button data-act="cardDetail" data-card="${hot[0].c.id}">Bak</button></div>`);
-      if (spendC && hotAccounts(spendC).length && !hot.some(h => h.c.id === spendC.id)) alerts.push(`<div class="alert warn"><span class="ic">${ic("fire")}</span><div class="grow">Harcama kartın <b>${esc(spendC.name)}</b>'da da faiz işliyor — harcama kartının her ay tamamını ödemek gerekiyor, yoksa başka bir kart seç.</div><button data-act="editCard" data-card="${spendC.id}">Değiştir</button></div>`);
+      if (hot.length) alerts.push(`<div class="alert warn"><span class="ic">${ic("fire")}</span><div class="grow">${hot.length > 1 ? `Faiz işleyen <b>${hot.length} karta</b>` : `Faiz işleyen <b>${esc(hot[0].c.name)}</b> kartına`} bu dönem <b>${K.fmt(hot.reduce((a, h) => a + h.v, 0))}</b> harcama girdi<span class="det">${hot.length > 1 ? `: ${hot.map(h => esc(h.c.name)).join(", ")}` : ""}. Faiz işleyen kartla harcamak borcu büyütür ve sonraki ekstreyi üst faiz kademesine taşıyabilir.${spendC && !hot.some(h => h.c.id === spendC.id) ? ` Harcamaları <b>${esc(spendC.name)}</b>'a topla.` : spendC ? "" : " Bir kartı \"harcama kartım\" olarak işaretleyip harcamaları ona toplayabilirsin."}</span></div><button data-act="cardDetail" data-card="${hot[0].c.id}">Bak</button></div>`);
+      if (spendC && hotAccounts(spendC).length && !hot.some(h => h.c.id === spendC.id)) alerts.push(`<div class="alert warn"><span class="ic">${ic("fire")}</span><div class="grow">Harcama kartın <b>${esc(spendC.name)}</b>'da da faiz işliyor.<span class="det"> Harcama kartının her ay tamamını ödemek gerekiyor, yoksa başka bir kart seç.</span></div><button data-act="editCard" data-card="${spendC.id}">Değiştir</button></div>`);
     }
-    S.open.filter(i => i.ccy !== "TRY" && (i.row.status === "carry" || i.row.status === "late") && K.accountsOf(i.card).includes("TRY")).forEach(i => alerts.push(`<div class="alert info"><span class="ic">${ic("fx")}</span><div class="grow"><b>${esc(i.card.name)} ${i.ccy}</b> ekstresinden kalan <b>${K.fmt(i.row.rem, i.ccy)}</b> son ödemede (${K.fmtDate(i.row.due)}) ödenmedi. Banka bunu TL'ye çevirip TL hesabına aktardıysa işaretle; borç TL tarafına geçsin.</div><button data-act="convertFx" data-card="${i.card.id}" data-ccy="${i.ccy}">TL'ye çevrildi</button></div>`));
+    S.open.filter(i => i.ccy !== "TRY" && (i.row.status === "carry" || i.row.status === "late") && K.accountsOf(i.card).includes("TRY")).forEach(i => alerts.push(`<div class="alert info"><span class="ic">${ic("fx")}</span><div class="grow"><b>${esc(i.card.name)} ${i.ccy}</b> ekstresinden kalan <b>${K.fmt(i.row.rem, i.ccy)}</b> son ödemede (${K.fmtDate(i.row.due)}) ödenmedi.<span class="det"> Banka bunu TL'ye çevirip TL hesabına aktardıysa işaretle; borç TL tarafına geçsin.</span></div><button data-act="convertFx" data-card="${i.card.id}" data-ccy="${i.ccy}">TL'ye çevrildi</button></div>`));
     const unset = activeCards().filter(c => c.daysUnset);
-    if (unset.length) alerts.push(`<div class="alert info"><span class="ic">${ic("calendar")}</span><div class="grow"><b>${unset.map(c => esc(c.name)).join(", ")}</b> için kesim / son ödeme günü varsayılan değerde. Doğru girersen tarihler ve gecikme uyarıları doğru çalışır.</div><button data-act="editCard" data-card="${unset[0].id}">Düzelt</button></div>`);
+    if (unset.length) alerts.push(`<div class="alert info"><span class="ic">${ic("calendar")}</span><div class="grow"><b>${unset.map(c => esc(c.name)).join(", ")}</b> için kesim / son ödeme günü varsayılan değerde.<span class="det"> Doğru girersen tarihler ve gecikme uyarıları doğru çalışır.</span></div><button data-act="editCard" data-card="${unset[0].id}">Düzelt</button></div>`);
     const lb = DB.meta.lastBackup ? K.parseISO(DB.meta.lastBackup) : null;
     if (!window.KK_FIREBASE && DB.statements.length && (!lb || K.dayDiff(lb, t) > 30)) alerts.push(`<div class="alert info"><span class="ic">${ic("save")}</span><div class="grow">${lb ? "Son yedeğin " + K.dayDiff(lb, t) + " gün önce." : "Henüz yedek almadın."} Veriler sadece bu tarayıcıda — tarayıcı verisi silinirse kaybolur.</div><button data-act="exportJSON">Yedek indir</button></div>`);
 
@@ -117,9 +117,9 @@
     const stale = S.items.filter(i => i.row.estimate);
     {
       const oldP = (DB.pending || []).filter(pendOld);
-      if (oldP.length) alerts.push(`<div class="alert warn"><span class="ic">${ic("hourglass")}</span><div class="grow"><b>${oldP.map(x => { const k = K.cardById(DB, x.cardId); return (k ? esc(k.name) : "?") + " " + K.fmt(x.amountTL, "TRY"); }).join(", ")}</b> bekleyende ${K.dayDiff(K.parseISO(oldP[0].d), t)} gündür duruyor — karta yansıdıysa "Yansıdı" de.</div><button data-act="cardDetail" data-card="${oldP[0].cardId}">Bak</button></div>`);
+      if (oldP.length) alerts.push(`<div class="alert warn"><span class="ic">${ic("hourglass")}</span><div class="grow"><b>${oldP.map(x => { const k = K.cardById(DB, x.cardId); return (k ? esc(k.name) : "?") + " " + K.fmt(x.amountTL, "TRY"); }).join(", ")}</b> bekleyende ${K.dayDiff(K.parseISO(oldP[0].d), t)} gündür duruyor.<span class="det"> Karta yansıdıysa "Yansıdı" de.</span></div><button data-act="cardDetail" data-card="${oldP[0].cardId}">Bak</button></div>`);
     }
-    if (stale.length) alerts.push(`<div class="alert warn"><span class="ic">${ic("receipt")}</span><div class="grow"><b>${stale.map(i => esc(i.card.name) + (i.ccy !== "TRY" ? " " + i.ccy : "")).join(", ")}</b> ekstresi kesildi. Şu an dönem içi harcaman + taksitlerle hesaplanıyor; bankadaki <b>dönem borcunu</b> girersen asgari ve son ödeme kesinleşir.</div><button data-act="editStatement" data-id="${stale[0].row.id}">Ekstreyi gir</button></div>`);
+    if (stale.length) alerts.push(`<div class="alert warn"><span class="ic">${ic("receipt")}</span><div class="grow"><b>${stale.map(i => esc(i.card.name) + (i.ccy !== "TRY" ? " " + i.ccy : "")).join(", ")}</b> ekstresi kesildi.<span class="det"> Şu an dönem içi harcaman + taksitlerle hesaplanıyor; bankadaki <b>dönem borcunu</b> girersen asgari ve son ödeme kesinleşir.</span></div><button data-act="editStatement" data-id="${stale[0].row.id}">Ekstreyi gir</button></div>`);
     let sharedTL = 0; const sharedWho = [];
     DB.shared.people.forEach(p => {
       const b = K.sharedBalance(DB, p.id);
@@ -206,8 +206,11 @@
 
     /* uyarıları önem sırasına koy (gecikmiş > yakın > bilgi), ilk 3'ü göster, kalanı katla */
     const aRank = h => /class="alert bad"/.test(h) ? 0 : /class="alert warn"/.test(h) ? 1 : 2;
-    const sortedAlerts = alerts.map((h, i) => ({ h, i })).sort((a, b) => aRank(a.h) - aRank(b.h) || a.i - b.i).map(x => x.h);
-    const ALERT_SHOW = window.matchMedia && window.matchMedia("(max-width:620px)").matches ? 1 : 3;   // mobilde ilk ekran uyarılarla dolmasın
+    const mob = !!window.matchMedia && window.matchMedia("(max-width:620px)").matches;
+    /* mobilde uyarının yalnızca ana cümlesi görünür; dokununca açıklaması (.det) açılır */
+    const shorten = h => mob && h.includes('class="det"') ? h.replace('<div class="grow">', '<div class="grow short" data-act="alertMore">').replace("</div><button", ' <span class="exp">devamı</span></div><button') : h;
+    const sortedAlerts = alerts.map((h, i) => ({ h: shorten(h), i })).sort((a, b) => aRank(a.h) - aRank(b.h) || a.i - b.i).map(x => x.h);
+    const ALERT_SHOW = mob ? 1 : 3;   // mobilde ilk ekran uyarılarla dolmasın
     const alertsHtml = sortedAlerts.length <= ALERT_SHOW + 1
       ? sortedAlerts.join("")
       : sortedAlerts.slice(0, ALERT_SHOW).join("") + `<details class="alert-more"><summary>+${sortedAlerts.length - ALERT_SHOW} uyarı daha</summary>${sortedAlerts.slice(ALERT_SHOW).join("")}</details>`;

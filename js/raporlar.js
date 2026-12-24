@@ -62,7 +62,7 @@
 
   /* değişim etiketi: borç artınca kırmızı ▲, azalınca yeşil ▼ */
   const deltaHtml = d => Math.abs(d) < 0.5 ? `<span class="faint">değişmedi</span>`
-    : `<span class="${d > 0 ? "bad" : "ok"}">${d > 0 ? "▲" : "▼"} ${K.fmt(Math.abs(d))}</span>`;
+    : `<span class="${d > 0 ? "bad" : "ok"}" style="white-space:nowrap">${d > 0 ? "▲" : "▼"} ${K.fmt(Math.abs(d))}</span>`;
 
   function renderRaporlar() {
     const el = $("#page-raporlar"), DB = App.DB, t = App.today();
@@ -77,15 +77,13 @@
 
     const cur = debt[debt.length - 1].v;
     const back3 = debt[Math.max(0, debt.length - 4)];
-    const paid12 = months.reduce((a, m) => a + PM[m].tl, 0);
     const paidN = months.reduce((a, m) => a + PM[m].n, 0);
-    const IY = INT.year;
+    const YR = t.getMonth() === 0 ? t.getFullYear() - 1 : t.getFullYear();   // yıl özeti: ocakta geçen yıl
+    const IY = YR === t.getFullYear() ? INT.year : K.interestReport(DB, YR, t);
 
     const stat = (k, v, s) => `<div class="card"><div class="stat"><span class="k">${k}</span><span class="v">${v}</span><span class="s">${s}</span></div></div>`;
-    const statsHtml = `<div class="stats" style="grid-template-rows:none;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));margin-bottom:var(--s5)">
+    const statsHtml = `<div class="stats auto" style="margin-bottom:var(--s5)">
       ${stat("Şu anki borç", moneyHtml(cur), `${K.monthLabel(back3.m, true)}'dan beri ${deltaHtml(cur - back3.v)}`)}
-      ${stat(`Son ${months.length} ayda ödenen`, moneyHtml(paid12), `${paidN} ödeme`)}
-      ${stat(`${t.getFullYear()} yılında faiz`, `<span class="${IY.total > 0.5 ? "bad" : ""}">${moneyHtml(IY.total)}</span>`, [IY.bank > 0.5 ? "bankadan " + K.fmt(IY.bank) : "", IY.est > 0.5 ? "tahmini " + K.fmt(IY.est) : "", IY.inst > 0.5 ? "ekstre taksiti " + K.fmt(IY.inst) : ""].filter(Boolean).join(" · ") || "faiz yok")}
       ${stat("Bu ay ödenen", moneyHtml(PM[nowYM] ? PM[nowYM].tl : 0), `${PM[nowYM] ? PM[nowYM].n : 0} ödeme`)}
       ${(() => { const ST = K.onTimeStreak(DB, t); if (!ST.total) return "";
         return stat("Zamanında ödeme serisi", `<span class="${ST.months ? "ok" : "warn"}">${ST.months} ay</span>`,
@@ -108,7 +106,7 @@
         parts: [{ v: INT.byMonth[m].bank, cls: "t1" }, { v: INT.byMonth[m].est, cls: "t3" }],
         tip: K.monthLabel(m) + " ekstresi: " + K.fmt(INT.byMonth[m].bank + INT.byMonth[m].est) })))
         + `<div class="lim-legend" style="margin-top:var(--s3)"><span><i class="t1"></i>bankanın yazdığı</span><span><i class="t3"></i>uygulamanın tahmini</span></div>
-           <div class="faint" style="font-size:12px;margin-top:var(--s2)">Ekstreye bankanın yazdığı faizi girdiysen o, girmediysen önceki ekstreden kalan borç için tahmin kullanılır.${IY.inst > 0.5 ? ` Uygulamada kayıtlı ekstre taksitlendirmelerinin faiz payı (${K.fmt(IY.inst)}) yukarıdaki yıllık toplamda var, grafikte yok.` : ""}</div>`
+           <div class="faint" style="font-size:12px;margin-top:var(--s2)">Ekstreye bankanın yazdığı faizi girdiysen o, girmediysen önceki ekstreden kalan borç için tahmin kullanılır.${IY.inst > 0.5 ? ` Uygulamada kayıtlı ekstre taksitlendirmelerinin faiz payı (${K.fmt(IY.inst)}) ${YR} özetindeki toplamda var, grafikte yok.` : ""}</div>`
         : `<div class="empty" style="padding:14px 8px">Bu aylarda ekstrelerine faiz girmemiş. 🎉</div>`}</div></div>`;
 
     /* ödeme geçmişi */
@@ -125,14 +123,13 @@
           <div class="r"><div class="amt" style="font-size:16px">${moneyHtml(+p.a || 0, p.ccy)}</div></div></div>`;
       }).join("")}</div></div>` : "";
 
-    /* yıl özeti (ocakta geçen yıl) */
-    const YR = t.getMonth() === 0 ? t.getFullYear() - 1 : t.getFullYear();
+    /* yıl özeti */
     const YS = K.yearSummary(DB, YR, t);
     const ysHtml = `<div class="sec-title"><h2>${YR} özeti</h2><span class="hint">${YR === t.getFullYear() ? "bugüne kadar" : "geçen yıl"} · TL karşılığı</span></div>
-      <div class="stats" style="grid-template-rows:none;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));margin-bottom:var(--s2)">
+      <div class="stats auto" style="margin-bottom:var(--s2)">
         ${stat("Yeni harcama", moneyHtml(YS.spend), YS.skipped.length ? "faiz hariç · " + YS.skipped.map(m => K.monthLabel(m, true)).join(", ") + " ilk ekstre, sayılmadı" : "faiz hariç")}
         ${stat("Ödenen", moneyHtml(YS.paid), YS.payN + " ödeme")}
-        ${stat("Faiz", `<span class="${YS.interest > 0.5 ? "bad" : ""}">${moneyHtml(YS.interest)}</span>`, YS.topCard ? "en çok " + esc(YS.topCard.card.name) + ": " + K.fmt(YS.topCard.total) : "faiz ödenmedi")}
+        ${stat("Faiz", `<span class="${YS.interest > 0.5 ? "bad" : ""}">${moneyHtml(YS.interest)}</span>`, YS.topCard ? "en çok " + esc(YS.topCard.card.name) + ": " + K.fmt(YS.topCard.total) + (IY.est > 0.5 ? " · " + K.fmt(IY.est) + " tahmini" : "") : "faiz ödenmedi")}
         ${YS.shared.map(s => stat(esc(s.person.name) + " ile hesaplaşma", Object.keys(s.in).length ? moneyMultiHtml(s.in) : "—",
           (Object.keys(s.in).length ? esc(s.person.name) + " sana ödedi" : "") + (Object.keys(s.out).length ? (Object.keys(s.in).length ? " · " : "") + "sen ödedin " + K.fmtMulti(s.out) : ""))).join("")}
       </div>`;

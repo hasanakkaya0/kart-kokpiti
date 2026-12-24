@@ -147,6 +147,9 @@ section.page{display:none} section.page.active{display:block}
 .alert.info{background:var(--info-soft);color:var(--info)}
 .alert b{font-weight:650}
 .alert .grow{flex:1}
+.alert .grow[data-act]{cursor:pointer}
+.alert .exp{font-weight:600;opacity:.8;white-space:nowrap}
+.alert .grow:not(.short) .exp,.alert .short .det{display:none}
 .alert-more{margin-bottom:10px}
 .alert-more > summary{cursor:pointer;font-size:13px;font-weight:600;color:var(--ink-2);padding:4px 6px 10px;list-style:none}
 .alert-more > summary::-webkit-details-marker{display:none}
@@ -181,7 +184,7 @@ input.big:focus{background:var(--surface)}
 .lbl:has(+ input.big){font-weight:650;color:var(--ink)}
 .calc-hint{font-size:12.5px;color:var(--accent);margin-top:4px;min-height:17px;font-variant-numeric:tabular-nums}
 .check{display:inline-flex;align-items:center;gap:8px;font-size:14px;cursor:pointer;user-select:none}
-.check input{width:17px;height:17px;accent-color:var(--accent)}
+.check input{flex:none;width:17px;height:17px;accent-color:var(--accent)}
 .row2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .row3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px}
 @media (max-width:520px){.row3{grid-template-columns:1fr 1fr}}
@@ -256,6 +259,8 @@ body:has(.modal-bg.open){overflow:hidden}
 .stat .s{font-size:12.5px;color:var(--ink-3)}
 .stats{display:grid;grid-template-rows:repeat(4,auto);gap:var(--s2)}
 /* istatistik kartları hero'dan sakin: gölgesiz, ince kenarlık */
+.stats.auto{grid-template-rows:none}
+@media (min-width:561px){.stats.auto{grid-template-columns:repeat(auto-fit,minmax(180px,1fr))}}
 .stats .card{padding:0;box-shadow:none;background:transparent}
 .stats .card.clickable:hover{background:var(--surface)}
 .stats .card.clickable:active{filter:brightness(.97)}
@@ -350,6 +355,7 @@ body:has(.modal-bg.open){overflow:hidden}
 .tl .pay{display:flex;justify-content:space-between;align-items:center;font-size:13px;gap:8px;font-variant-numeric:tabular-nums}
 .tl .pay .x{opacity:.5;border:0;background:transparent;padding:0 2px}
 .tl .pay .x:hover{opacity:1;color:var(--bad)}
+@media (pointer:coarse),(max-width:760px){.tl .pay .x{min-width:40px;min-height:36px;margin-right:-10px}}
 .tl .out{margin-top:8px;font-size:13px;font-weight:600;font-variant-numeric:tabular-nums}
 .ccytabs{margin-bottom:12px}
 
@@ -455,6 +461,9 @@ footer a{color:var(--ink-2);text-decoration:none}
 .fc-add:hover{color:var(--accent);border-color:var(--accent)}
 @media (max-width:760px){.fc-grid{grid-template-columns:repeat(var(--fc-n,6),minmax(160px,1fr))}}
 .linkbtn{border:0;background:transparent;padding:0;color:var(--accent);font-weight:600;font-size:inherit;text-decoration:underline;cursor:pointer}
+/* küçük bağlantılar: görünüm aynı, parmakla basılan alan ~44px */
+.linkbtn,.alert button{position:relative}
+@media (pointer:coarse),(max-width:760px){.linkbtn::after,.alert button::after{content:"";position:absolute;inset:-13px -10px}}
 .linkbtn:hover{color:color-mix(in srgb,var(--accent) 80%,#000)}
 .batch-row .pv{color:var(--accent)}
 
@@ -730,6 +739,7 @@ body.kd-open .cardgrid.deck{max-width:540px}
 /* ---------- imza: masaüstünde kenar çubuğunda, dar ekranda okunur footer ---------- */
 .sig,.sig-links{display:none}
 footer{font-size:13px;color:var(--ink-2)}
+@media (max-width:760px){footer{padding-inline:72px}}
 footer a{color:var(--accent);font-weight:600}
 @media (min-width:1100px){
   .sig{display:flex;align-items:center;gap:10px;grid-column:1/-1;grid-row:4;padding:2px 6px}
