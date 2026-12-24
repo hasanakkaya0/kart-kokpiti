@@ -180,7 +180,7 @@ const smoke = (width, theme) => async pg => {
   }
 };
 tests["bütün düğmeler · telefon açık"] = Object.assign(smoke(375, "light"), { opts: { width: 375 } });
-tests["bütün düğmeler · telefon koyu"] = Object.assign(smoke(375, "dark"), { opts: { width: 375, theme: "dark" } });
+tests["bütün düğmeler · telefon koyu"] = Object.assign(smoke(360, "dark"), { opts: { width: 360, theme: "dark" } });
 tests["bütün düğmeler · bilgisayar"] = Object.assign(smoke(1300, "light"), { opts: { width: 1300 } });
 
 (async () => {
