@@ -102,8 +102,8 @@
     $("#modalBg").classList.add("open");
     m.scrollTop = 0;
     const f = m.querySelector("[autofocus]");
-    if (f && window.matchMedia("(min-width:621px)").matches) setTimeout(() => { f.focus(); if (f.select && f.value) f.select(); }, 30);
-    else if (window.matchMedia("(min-width:621px)").matches) setTimeout(() => { const first = m.querySelector("input:not([type=hidden]):not([disabled]),select"); if (first) first.focus(); }, 30);
+    if (f && window.matchMedia("(min-width:621px)").matches) setTimeout(() => { if (m.contains(document.activeElement)) return; f.focus(); if (f.select && f.value) f.select(); }, 30);   // bu arada yazmaya başlandıysa dokunma
+    else if (window.matchMedia("(min-width:621px)").matches) setTimeout(() => { if (m.contains(document.activeElement)) return; const first = m.querySelector("input:not([type=hidden]):not([disabled]),select"); if (first) first.focus(); }, 30);
     return m;
   };
   App.closeModal = () => {

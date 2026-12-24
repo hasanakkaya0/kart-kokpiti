@@ -2,6 +2,8 @@
 
 # Kart Kokpiti ("Card Cockpit")
 
+[![Tests](https://github.com/hasanakkaya0/kart-kokpiti/actions/workflows/tests.yml/badge.svg)](https://github.com/hasanakkaya0/kart-kokpiti/actions/workflows/tests.yml)
+
 A credit card dashboard that tracks balances, statements, payments, installments and shared expenses in one place.
 It runs **entirely in the browser**: no server, no build step. Data is stored locally (`localStorage`); if sync is configured it is also
 mirrored to the owner's private Firestore project for cross-device access — nobody else's data mixes in, and nobody else can sign in.
@@ -63,6 +65,7 @@ js/shared.js        Shared expenses
 js/io.js            import / export (Excel, JSON, legacy data), sample data
 js/palette.js       Ctrl+K command palette
 tests/core.test.js  node tests/core.test.js  -> 220 tests
+tests/ui.test.js    node tests/ui.test.js    -> browser tests in headless Chrome (made-up data, no installation)
 eslint.config.mjs   npx --yes eslint js  -> development lint (not needed to run the app)
 ```
 
@@ -98,8 +101,11 @@ In dialogs: `Enter` saves, `Esc` closes, `Tab` cycles inside the dialog.
 
 ```
 node tests/core.test.js     # unit tests for the calculation core
+node tests/ui.test.js       # types into the real pages in headless Chrome and clicks every button
 npx --yes eslint js         # catches undefined names and broken template strings
 ```
+
+GitHub Actions runs all three on every push.
 
 There is no build step: edit the files and reload. When changing assets, bump the `?v=` query on the `<script>` / `<link>` tags in `index.html` to avoid stale browser caches.
 
