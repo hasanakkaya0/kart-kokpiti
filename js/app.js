@@ -114,7 +114,10 @@
     if (lf && document.contains(lf) && lf.focus) lf.focus({ preventScroll: true });
     if (!routing && parseRoute().card) { if (pushedCard) { pushedCard = false; selfBack = true; history.back(); } else setHash("#/" + App.tab, false); }
   };
-  const mh = (title, sub) => `<div class="mh"><h3>${title}</h3><button class="iconbtn sm plain" data-close aria-label="Kapat">${ic("close")}</button></div>${sub ? `<div class="sub">${sub}</div>` : ""}`;
+  /* başlık. sub: hep görünen kısa bilgi; help: ⓘ'ye basınca açılan açıklama */
+  const mh = (title, sub, help) => `<div class="mh"><h3>${title}</h3>${help ? `<button class="iconbtn sm plain mh-q" type="button" data-act="modalHelp" aria-label="Açıklama" aria-expanded="false">${ic("info")}</button>` : ""}<button class="iconbtn sm plain" data-close aria-label="Kapat">${ic("close")}</button></div>${help ? `<div class="note box mhelp hidden">${help}</div>` : ""}${sub ? `<div class="sub">${sub}</div>` : ""}`;
+  /* pencerenin altı: tek büyük kaydet düğmesi; sil / arşivle gibi seyrek işler altında küçük yazı */
+  const mfoot = (id, label, quiet) => `<div class="btnrow mfoot"><button class="btn" id="${id}">${label}</button>${quiet ? `<div class="quiet">${quiet}</div>` : ""}</div>`;
   App.mh = mh;
 
   /* tutar kutusuna canlı "= sonuç" */
@@ -479,7 +482,7 @@
     setTimeout(() => { if (document.contains(el)) el.innerHTML = moneyHtml(to, ccy); }, dur + 100);
   };
 
-  App.I = { emptyArt, ic, moneyHtml, moneyMultiHtml, COLORS, BANKS, persist, toast, mh, val, num, segVal, segHtml, activeCards, cardColor, ccyPill, accountOptions, currentStmtMonth, devirAt, limParts, hotAccounts, sharedNetTL, restructLeft, fmtTL0, rateText, chipClass, rateLine, esc, $, $$, loadDB, initTheme };
+  App.I = { emptyArt, ic, moneyHtml, moneyMultiHtml, COLORS, BANKS, persist, toast, mh, mfoot, val, num, segVal, segHtml, activeCards, cardColor, ccyPill, accountOptions, currentStmtMonth, devirAt, limParts, hotAccounts, sharedNetTL, restructLeft, fmtTL0, rateText, chipClass, rateLine, esc, $, $$, loadDB, initTheme };
   const renderOzet = (...a) => App.I.renderOzet(...a);
   const renderKartlar = (...a) => App.I.renderKartlar(...a);
   const renderAyarlar = (...a) => App.I.renderAyarlar(...a);
@@ -563,6 +566,7 @@
     fetchRates: () => { App.closeModal(); fetchRates(); },
     editGroup: d => openGroupForm(d.id),
     alertMore: (d, el) => el.classList.toggle("short"),
+    modalHelp: (d, el) => { const off = $(".mhelp", $("#modal")).classList.toggle("hidden"); el.classList.toggle("on", !off); el.setAttribute("aria-expanded", String(!off)); },
     delPayment: d => {
       const DB = App.DB, p = DB.payments.find(x => x.id === d.id); if (!p) return;
       const s = App.snap(); DB.payments = DB.payments.filter(x => x.id !== d.id && !(p.convId && x.convId === p.convId));

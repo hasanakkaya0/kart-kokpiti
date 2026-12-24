@@ -6,7 +6,7 @@
 (function () {
   "use strict";
   const K = window.KT, App = window.App, I = App.I;
-  const { ic, moneyHtml, COLORS, BANKS, persist, toast, mh, val, num, segVal, segHtml, activeCards, cardColor, ccyPill, accountOptions, currentStmtMonth, devirAt, limParts, hotAccounts, sharedNetTL, restructLeft, fmtTL0, rateText, chipClass, rateLine, esc, $, $$, loadDB, initTheme } = I;
+  const { ic, moneyHtml, COLORS, BANKS, persist, toast, mh, mfoot, val, num, segVal, segHtml, activeCards, cardColor, ccyPill, accountOptions, currentStmtMonth, devirAt, limParts, hotAccounts, sharedNetTL, restructLeft, fmtTL0, rateText, chipClass, rateLine, esc, $, $$, loadDB, initTheme } = I;
   const fetchRates = (...a) => I.fetchRates(...a);
   const isPhone = () => window.matchMedia("(max-width:620px)").matches;   // style.css'teki telefon kırılması
   /* ================= KARTLAR ================= */
@@ -324,35 +324,34 @@
     const ccys = c ? K.accountsOf(c) : ["TRY"];
     const r = DB.settings.minRule;
     App.modal(`
-      ${mh(c ? "Kartı düzenle" : "Yeni kart")}
+      ${mh(c ? "Kartı düzenle" : "Yeni kart", "", "Kartın döviz hesabı varsa (bankadan ayrı döviz ekstresi geliyorsa) Euro / Dolar'ı da seç. Asgari oranı limitten, faiz oranı TCMB kademesinden otomatik gelir; istersen alttaki bölümden elle girersin.")}
       <label class="lbl">Kart adı</label>
       <input type="text" id="cName" value="${c ? esc(c.name) : ""}" placeholder="ör. Wings Platinum" autofocus>
-      <div class="row2">
-        <div><label class="lbl">Banka <span class="opt">(opsiyonel)</span></label><input type="text" id="cBank" list="bankList" value="${c ? esc(c.bank || "") : ""}" placeholder="ör. Akbank"><datalist id="bankList">${BANKS.map(b => `<option value="${b}">`).join("")}</datalist></div>
-        <div><label class="lbl">Son 4 hane <span class="opt">(opsiyonel)</span></label><input type="text" id="cLast4" inputmode="numeric" maxlength="4" value="${c ? esc(c.last4 || "") : ""}" placeholder="1234"></div>
-      </div>
-      <label class="lbl">Renk</label>
-      <div class="swatches" id="cColors">${COLORS.map(x => `<button type="button" data-c="${x}" style="background:${x}" class="${x === color ? "on" : ""}"></button>`).join("")}<input type="color" id="cColorCustom" value="${color}" style="width:36px;height:32px;border:0;background:transparent;padding:0" title="Özel renk"></div>
-      <label class="lbl">Hesaplar (para birimleri)</label>
-      <div class="chips" id="cCcys">${K.CCYS.map(x => `<button type="button" data-v="${x}" class="${ccys.includes(x) ? "on" : ""}">${x === "TRY" ? "₺ TL" : x === "EUR" ? "€ Euro" : "$ Dolar"}</button>`).join("")}</div>
-      <div class="note" style="margin-top:var(--s2)">Kartın döviz hesabı varsa (bankadan ayrı döviz ekstresi geliyorsa) Euro / Dolar'ı da seç.</div>
-      <div class="row2">
-        <div><label class="lbl">Kart limiti (₺)</label><input type="text" id="cLimit" inputmode="decimal" value="${c && c.limit ? c.limit : ""}" placeholder="ör. 75000"></div>
-        <div><label class="lbl">Ortak limit grubu <span class="opt">(opsiyonel)</span></label>
-          <select id="cGroup"><option value="">Yok — kendi limiti</option>${DB.groups.map(g => `<option value="${g.id}" ${c && c.groupId === g.id ? "selected" : ""}>${esc(g.name)}${g.limit ? " · " + K.fmt(g.limit, "TRY", { noDec: true }) : ""}</option>`).join("")}<option value="__new">+ Yeni grup oluştur…</option></select></div>
-      </div>
-      <div id="cNewGroup" class="row2 hidden"><div><label class="lbl">Grup adı</label><input type="text" id="cGName" placeholder="ör. Akbank ortak limit"></div><div><label class="lbl">Ortak limit (₺)</label><input type="text" id="cGLimit" inputmode="decimal"></div></div>
       <div class="row2">
         <div><label class="lbl">Hesap kesim günü</label><input type="number" id="cCut" min="1" max="31" value="${c ? c.cutDay : 8}"></div>
         <div><label class="lbl">Son ödeme günü</label><input type="number" id="cDue" min="1" max="31" value="${c ? c.dueDay : 18}"></div>
       </div>
-      <div class="note" id="cDaysHint" style="margin-top:var(--s2)"></div>
-      <label class="lbl">Asgari ödeme oranı</label>
-      ${segHtml("cMinMode", [["auto", "Otomatik (limite göre)"], ["manual", "Elle gir"]], c && c.minMode === "manual" ? "manual" : "auto")}
-      <div id="cMinAuto" class="note" style="margin-top:var(--s2)"></div>
-      <div id="cMinManual" class="hidden"><input type="number" id="cMinRate" min="1" max="100" value="${c && c.minRate ? c.minRate : 40}" style="margin-top:var(--s2)" placeholder="%"></div>
+      <div class="note" id="cDaysHint" style="margin-top:var(--s1)"></div>
+      <div class="row2">
+        <div><label class="lbl">Kart limiti (₺)</label><input type="text" id="cLimit" inputmode="decimal" value="${c && c.limit ? c.limit : ""}" placeholder="ör. 75000"></div>
+        <div><label class="lbl">Ortak limit grubu</label>
+          <select id="cGroup"><option value="">Yok — kendi limiti</option>${DB.groups.map(g => `<option value="${g.id}" ${c && c.groupId === g.id ? "selected" : ""}>${esc(g.name)}${g.limit ? " · " + K.fmt(g.limit, "TRY", { noDec: true }) : ""}</option>`).join("")}<option value="__new">+ Yeni grup oluştur…</option></select></div>
+      </div>
+      <div id="cNewGroup" class="row2 hidden"><div><label class="lbl">Grup adı</label><input type="text" id="cGName" placeholder="ör. Akbank ortak limit"></div><div><label class="lbl">Ortak limit (₺)</label><input type="text" id="cGLimit" inputmode="decimal"></div></div>
+      <label class="lbl">Hesaplar (para birimleri)</label>
+      <div class="chips" id="cCcys">${K.CCYS.map(x => `<button type="button" data-v="${x}" class="${ccys.includes(x) ? "on" : ""}">${x === "TRY" ? "₺ TL" : x === "EUR" ? "€ Euro" : "$ Dolar"}</button>`).join("")}</div>
       <label class="check" style="margin-top:var(--s3)"><input type="checkbox" id="cSpend" ${c && c.spendCard ? "checked" : ""}> <span><b>Harcama kartım</b> — günlük harcamaları bu karta topluyorum, her ay tamamını ödüyorum</span></label>
-      <details class="adv" ${c && c.rateMode === "manual" ? "open" : ""}><summary>Gelişmiş: faiz oranı, not</summary>
+      <details class="adv" ${c && (c.rateMode === "manual" || c.minMode === "manual") ? "open" : ""}><summary>Banka, renk, asgari oranı, faiz, not</summary>
+        <div class="row2">
+          <div><label class="lbl">Banka</label><input type="text" id="cBank" list="bankList" value="${c ? esc(c.bank || "") : ""}" placeholder="ör. Akbank"><datalist id="bankList">${BANKS.map(b => `<option value="${b}">`).join("")}</datalist></div>
+          <div><label class="lbl">Son 4 hane</label><input type="text" id="cLast4" inputmode="numeric" maxlength="4" value="${c ? esc(c.last4 || "") : ""}" placeholder="1234"></div>
+        </div>
+        <label class="lbl">Renk</label>
+        <div class="swatches" id="cColors">${COLORS.map(x => `<button type="button" data-c="${x}" style="background:${x}" class="${x === color ? "on" : ""}"></button>`).join("")}<input type="color" id="cColorCustom" value="${color}" style="width:36px;height:32px;border:0;background:transparent;padding:0" title="Özel renk"></div>
+        <label class="lbl">Asgari ödeme oranı</label>
+        ${segHtml("cMinMode", [["auto", "Otomatik (limite göre)"], ["manual", "Elle gir"]], c && c.minMode === "manual" ? "manual" : "auto")}
+        <div id="cMinAuto" class="note" style="margin-top:var(--s2)"></div>
+        <div id="cMinManual" class="hidden"><input type="number" id="cMinRate" min="1" max="100" value="${c && c.minRate ? c.minRate : 40}" style="margin-top:var(--s2)" placeholder="%"></div>
         <label class="lbl">Faiz oranı</label>
         ${segHtml("cRateMode", [["auto", "Otomatik (TCMB kademesi)"], ["manual", "Elle gir"]], c && c.rateMode === "manual" ? "manual" : "auto")}
         <div id="cRateAuto" class="note" style="margin-top:var(--s2)">Her ekstrenin dönem borcuna göre kademe seçilir: ${K.tierFor(DB, 0, App.today()).tiers.map((x, i, T) => (i === 0 ? fmtTL0(x.max) + " altı " : x.max == null ? fmtTL0(T[i - 1].max) + " üstü " : fmtTL0(T[i - 1].max) + "–" + fmtTL0(x.max) + " ") + "%" + String(x.akt).replace(".", ",")).join(" · ")} (+ KKDF/BSMV). Kademeler Ayarlar'dan değişir.</div>
@@ -362,11 +361,7 @@
         </div>
         <label class="lbl">Not</label><input type="text" id="cNote" value="${c ? esc(c.note || "") : ""}" placeholder="ör. yıllık aidat Mart'ta">
       </details>
-      <div class="btnrow">
-        <button class="btn" id="cSave">${c ? "Kaydet" : "Kartı ekle"}</button>
-        ${c ? `<button class="btn ghost" id="cArchive">${c.archived ? "Arşivden çıkar" : "Arşivle"}</button><button class="btn danger" id="cDel">Sil</button>` : ""}
-        <button class="btn ghost" data-close>Vazgeç</button>
-      </div>
+      ${mfoot("cSave", c ? "Kartı kaydet" : "Kartı ekle", c ? `<button type="button" id="cArchive">${c.archived ? "Arşivden çıkar" : "Arşivle"}</button><button type="button" class="bad" id="cDel">Kartı sil</button>` : "")}
     `);
     const m = $("#modal");
     App.attachCalc($("#cLimit")); App.attachCalc($("#cGLimit"));
@@ -380,7 +375,7 @@
       const t = App.today();
       const cut = K.clampDate(t.getFullYear(), t.getMonth(), cd);
       const due = K.dueDateOf({ month: K.ymOf(cut) }, { cutDay: cd, dueDay: dd });
-      $("#cDaysHint").textContent = `Örnek: ${K.monthLabel(K.ymOf(cut))} ekstresi ${K.fmtDate(cut)} kesilir → son ödeme ${K.fmtDate(due)} (${K.dayDiff(cut, due)} gün).`;
+      $("#cDaysHint").textContent = `${K.fmtDate(cut)} kesilir, son ödeme ${K.fmtDate(due)} (${K.dayDiff(cut, due)} gün).`;
     };
     const updRate = () => { const m2 = segVal("cRateMode"); $("#cRateManual").classList.toggle("hidden", m2 !== "manual"); $("#cRateAuto").classList.toggle("hidden", m2 === "manual"); };
     const updMin = () => {

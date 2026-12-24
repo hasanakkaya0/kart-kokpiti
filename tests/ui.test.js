@@ -189,6 +189,32 @@ tests["kartlar · telefon"] = Object.assign(async pg => {
   const before = await pg.ev(det); await pg.click("#modal .alert .grow");
   eq("faiz açıklaması dokununca açılır", [before, await pg.ev(det)], [false, true]);
 }, { opts: { width: 375 } });
+/* ortak pencere düzeni: tutar en üstte ve büyük, tek kaydet düğmesi, sil ayrı, açıklama ⓘ'de */
+const layout = async pg => {
+  const top = sel => `Math.round(document.querySelector("${sel}").getBoundingClientRect().top)`;
+  const W = [["ödeme", `App.ACT.pay({ card: "a", ccy: "TRY" })`, "#pAmt", "#pAcc", 0], ["ekstre", `App.ACT.editStatement({ id: "s1" })`, "#sAmt", "#sAcc", 1],
+    ["taksit", `App.ACT.editInst({ id: "i1" })`, "#iPer", "#iAcc", 1], ["kart", `App.ACT.editCard({ card: "a" })`, "", "", 2], ["toplu", `App.ACT.batchStatement()`, "", "", 0]];
+  for (const [name, js, amt, acc, quiet] of W) {
+    await pg.ev(js);
+    eq(name + ": tek büyük düğme, seyrek işler altta", await pg.ev(`[document.querySelectorAll("#modal .mfoot > .btn").length, document.querySelectorAll("#modal .quiet button").length, document.querySelector("#modal").lastElementChild.className]`), [1, quiet, "btnrow mfoot"]);
+    if (amt) eq(name + ": tutar büyük ve karttan önce", await pg.ev(`[document.querySelector("${amt}").classList.contains("big"), ${top(amt)} < ${top(acc)}]`), [true, true]);
+    if (name !== "ödeme") {
+      const vis = `document.querySelector("#modal .mhelp").checkVisibility()`, a = await pg.ev(vis);
+      await pg.click("#modal .mh-q"); const b = await pg.ev(vis); await pg.click("#modal .mh-q");
+      eq(name + ": açıklama ⓘ ile açılıp kapanır", [a, b, await pg.ev(vis)], [false, true, false]);
+    }
+    await pg.ev(`App.closeModal()`);
+  }
+  await pg.ev(`App.ACT.editCard({ card: "a" }); cName.value = "Yeni Ad"`); await pg.click("#cSave");
+  eq("katlı alanlar kaydederken kaybolmaz", await pg.ev(`[App.DB.cards[0].name, App.DB.cards[0].bank, App.DB.cards[0].cutDay, App.DB.cards[0].limit]`), ["Yeni Ad", "Banka A", 7, 100000]);
+  await pg.ev(`App.ACT.pay({ card: "a", ccy: "TRY" })`); await pg.click("#pFill [data-fill]:last-child"); await pg.click("#pSave");
+  eq("Tamamı düğmesi borcu kapatır", await pg.ev(`KT.ledger(App.DB, "a", "TRY", App.today()).debt`), 0);
+  await pg.ev(`App.ACT.batchStatement(); bMonth.value = "2026-12"; bMonth.dispatchEvent(new Event("change"))`);
+  await pg.focus(`#bRows input[data-acc="b|TRY"]`); await pg.type("1500,5"); await pg.click("#bSave");
+  eq("toplu ekstre kaydeder, ötekine dokunmaz", await pg.ev(`App.DB.statements.map(s => s.cardId + s.amount)`), ["a10000", "b1500.5"]);
+};
+tests["ortak pencere düzeni · telefon"] = Object.assign(pg => layout(pg), { opts: { width: 375 } });
+tests["ortak pencere düzeni · bilgisayar"] = Object.assign(pg => layout(pg), { opts: { width: 1300 } });
 /* her sayfadaki her düğmeye bas: hata vermesin, yana taşmasın */
 const SKIP = /^(export|import|reset|loadDemo|fetchRates|print|share|shShare|shMsg|undo|theme|toggleTheme)/;
 const smoke = (width, theme) => async pg => {
