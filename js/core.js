@@ -267,7 +267,13 @@
         let base = r.amount;
         r.spend = r.amount;
         // dönem içi tahmin: taksitler tutara dahil değilse o dönemin taksitlerini ekle
-        if (r.estimate && !r.st.instIncl) { r.instAdded = instSum(DB, cardId, ccy, r.month); base = round2(base + r.instAdded); }
+        // dahilse de ekstre o ayın taksit toplamından az olamaz: eksik kalan kısım eklenir
+        if (r.estimate) {
+          const inst = instSum(DB, cardId, ccy, r.month);
+          r.instAdded = r.st.instIncl ? round2(Math.max(0, inst - base)) : inst;
+          r.instShort = !!r.st.instIncl && r.instAdded > EPS;
+          base = round2(base + r.instAdded);
+        }
         r.newSpend = base;
         r.amount = round2(base + r.devirIn);
       } else if (prev && prev.isCut) {
@@ -693,6 +699,41 @@
   function instSum(DB, cardId, ccy, month) {
     return round2(instFor(DB, month).filter(x => x.t.cardId === cardId && x.t.ccy === ccy).reduce((a, x) => a + x.amount, 0));
   }
+
+  /* tutarı "taksitler dahil" yazılmış, kesilmemiş aylara sonradan girilen taksit o tutarda yoktur → eklenir (x.bumps),
+     taksit değişince / silinince geri alınır. skip: taksitin zaten bankanın rakamında olduğu kayıtlar */
+  function bumpInst(DB, x, today, skip) {
+    const c = cardById(DB, x.cardId), t = startOfDay(today || new Date()), out = [];
+    for (let k = 0; k < x.count; k++) {
+      const m = ymAdd(x.start, k);
+      const st = DB.statements.find(z => z.cardId === x.cardId && z.ccy === x.ccy && z.month === m && z.estimate && z.instIncl);
+      if (!st || (skip && skip.has(st.id)) || cutDateOf(st, c) <= t) continue;
+      const it = instFor(DB, m).find(i => i.t.id === x.id); if (!it) continue;
+      st.amount = round2(st.amount + it.amount); out.push({ id: st.id, add: it.amount, month: m });
+    }
+    if (out.length) x.bumps = out; else delete x.bumps;
+    return out;
+  }
+  function unbumpInst(DB, x) {
+    (x.bumps || []).forEach(b => { const st = DB.statements.find(z => z.id === b.id); if (st) st.amount = round2(st.amount - b.add); });
+    delete x.bumps;
+  }
+  /* taksiti ekler (x yoksa) ya da değiştirir; data'da değeri undefined olan alan silinir */
+  function saveInst(DB, x, data, today) {
+    const skip = new Set();
+    if (x) {
+      const mine = new Set((x.bumps || []).map(b => b.id));
+      DB.statements.forEach(s => {
+        if (s.cardId === x.cardId && s.ccy === x.ccy && s.estimate && s.instIncl && !mine.has(s.id) && instFor(DB, s.month).some(i => i.t.id === x.id)) skip.add(s.id);
+      });
+      unbumpInst(DB, x);
+    } else { x = { id: uid("i") }; DB.installments.push(x); }
+    Object.assign(x, data);
+    Object.keys(data).forEach(k => { if (data[k] === undefined) delete x[k]; });
+    bumpInst(DB, x, today, skip);
+    return x;
+  }
+  function removeInst(DB, x) { unbumpInst(DB, x); DB.installments = DB.installments.filter(i => i !== x); }
 
   /* ---------------- gelecek aylar ---------------- */
   /* henüz kesilmemiş dönemlerin yeni harcama projeksiyonu: girilen tahmin varsa o, yoksa taksitler */
@@ -1142,7 +1183,7 @@
     CCYS, CCY_SYM, CCY_NAME, MONTHS, MONTHS_SHORT, DEFAULT_CATS, EPS,
     seed, normalize, same, mergeDB, uid, round2, pad, isoDate, parseISO, ymOf, ymAdd, ymDiff, clampDate, dayDiff, startOfDay, monthLabel, calc,
     cardById, groupById, effectiveLimit, minRateInfo, cutDateOf, dueDateOf, nextCutDate, ledger, accountsOf,
-    rateFor, toTL, carryCost, accrual, tierSetAt, DEFAULT_TIER_SETS, summary, limitUsage, monthlyTotals, instFor, instSum, instDone, installmentLoad, forecast, spendTimeline, simulatePayoff, payoffStart, minMonthlyNeeded, interestReport, cardStmtTL, rateInfo, tierFor, fmtRate, annuity, annuityLeft, nextPeriodMonth, pendingLoad, cardPending, planPayments,
+    rateFor, toTL, carryCost, accrual, tierSetAt, DEFAULT_TIER_SETS, summary, limitUsage, monthlyTotals, instFor, instSum, instDone, bumpInst, unbumpInst, saveInst, removeInst, installmentLoad, forecast, spendTimeline, simulatePayoff, payoffStart, minMonthlyNeeded, interestReport, cardStmtTL, rateInfo, tierFor, fmtRate, annuity, annuityLeft, nextPeriodMonth, pendingLoad, cardPending, planPayments,
     myShare, entryImpact, sharedBalance, sharedCardDue, sharedOpen, sharedNext, interestCheck, dataCheck, yearSummary, onTimeStreak, sharedSummary, fmt, fmtPlain, fmtMulti, fmtDate
   };
   if (typeof module !== "undefined" && module.exports) module.exports = API;

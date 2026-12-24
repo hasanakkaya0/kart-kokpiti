@@ -254,10 +254,11 @@
         const cur = row ? (row.estimate ? row.st.amount : (row.basis === "new" ? row.st.amount : row.fresh)) : "";
         const upd = row && row.st.updated ? " · son güncelleme " + K.fmtDate(row.st.updated) : "";
         const pnd = ccy === K.accountsOf(c)[0] ? K.cardPending(DB, c.id) : { total: 0, items: [] };
+        const keep = row && row.estimate ? ` data-was="${row.st.amount}" data-wasincl="${row.st.instIncl ? 1 : ""}"` : "";
         list.push(`<div class="batch-row"><div><div class="nm"><span style="width:10px;height:10px;border-radius:3px;background:${cardColor(c)}"></span>${esc(c.name)} ${ccyPill(ccy)}${isNext ? ' <span class="chip soon" style="font-size:10.5px;padding:1px 7px">dönem içi</span>' : ""}</div>
           <div class="hint">kesim ${K.fmtDate(cut)} (${K.dayDiff(t, cut)} gün)${inst > 0 ? " · listedeki taksit " + K.fmt(inst, ccy) : ""}${upd}</div>
           <div class="hint pv" data-pv="${c.id}|${ccy}"></div></div>
-          <div><input type="text" inputmode="decimal" data-acc="${c.id}|${ccy}" data-inst="${inst}" data-ccy="${ccy}" value="${cur !== "" ? String(cur).replace(".", ",") : ""}" placeholder="boş = taksit listesi">
+          <div><input type="text" inputmode="decimal" data-acc="${c.id}|${ccy}" data-inst="${inst}" data-ccy="${ccy}"${keep} value="${cur !== "" ? String(cur).replace(".", ",") : ""}" placeholder="boş = taksit listesi">
           </div></div>${pnd.total > 0 ? `<div class="pend-line">${ic("hourglass")} ${esc(c.name)} · bekleyen ${K.fmt(pnd.total, "TRY")} (${pnd.items.length} işlem) <button class="linkbtn" data-act="cardDetail" data-card="${c.id}">yönet</button></div>` : ""}`);
       }));
       return list.join("") || `<div class="empty">Bu ay için kesilmemiş ekstre yok.</div>`;
@@ -273,13 +274,16 @@
       <div class="btnrow"><button class="btn" id="puSave">Kaydet</button><button class="btn ghost" data-close>Vazgeç</button></div>
     `, { wide: true });
     const m = $("#modal");
+    /* tutarı değişmeyen kartın "taksitler dahil mi" işareti korunur */
+    const untouched = (inp, v) => inp.dataset.was !== undefined && Math.abs(+inp.dataset.was - v) < K.EPS;
     const pv = () => {
-      const inc = segVal("puIncl") === "yes";
+      const seg = segVal("puIncl") === "yes";
       $$("#puRows input[data-acc]").forEach(inp => {
         const box = m.querySelector(`[data-pv="${inp.dataset.acc}"]`);
         const v = K.calc(inp.value), inst = +inp.dataset.inst || 0, cc = inp.dataset.ccy;
         if (!inp.value.trim() || isNaN(v)) { box.textContent = inst > 0 ? "yazmazsan taksit listesi sayılır: " + K.fmt(inst, cc) : ""; return; }
-        box.innerHTML = `→ ${K.monthLabel(month)} ekstresine eklenecek <b>${K.fmt(inc ? v : v + inst, cc)}</b>${!inc && inst > 0 ? ` (${K.fmt(v, cc)} + taksit ${K.fmt(inst, cc)})` : ""}`;
+        const inc = untouched(inp, v) ? !!inp.dataset.wasincl : seg;
+        box.innerHTML = `→ ${K.monthLabel(month)} ekstresine eklenecek <b>${K.fmt(inc ? Math.max(v, inst) : v + inst, cc)}</b>${inc && inst > v + K.EPS ? " (yazdığın taksitlerden az, taksitler sayılır)" : ""}${!inc && inst > 0 ? ` (${K.fmt(v, cc)} + taksit ${K.fmt(inst, cc)})` : ""}`;
       });
     };
     const bindRows = () => { $$("#puRows input").forEach(i => { App.attachCalc(i); i.addEventListener("input", pv); }); pv(); };
@@ -305,6 +309,7 @@
         }
         const v = K.round2(K.calc(inp.value)); if (isNaN(v)) return;
         if (existing && !existing.estimate && Math.abs(existing.amount - v) < K.EPS && existing.basis === "new") return;
+        if (existing && untouched(inp, v)) { existing.updated = today; n++; return; }
         const st = existing || { id: K.uid("s"), cardId: cid, ccy: cc, month };
         Object.assign(st, { amount: v, basis: "new", estimate: true, instIncl: inc, updated: today }); clearBumps(st.id);
         delete st.cutDate; delete st.dueDate; delete st.minPay;
@@ -475,7 +480,7 @@
       $("#eInfo").innerHTML = `<div class="note box" style="margin-top:var(--s3)"><b>${K.monthLabel(month)} ekstresi</b> · kesim ${K.fmtDate(cut, true)} (${K.dayDiff(t, cut)} gün sonra)${row && row.st.updated ? " · son güncelleme " + K.fmtDate(row.st.updated) : ""}${insts.length ? `<br>Listendeki taksitler bu ay: ${insts.map(x => esc(x.t.desc) + (x.pulled ? " (kalan " + x.n + ", erken kapatma)" : " " + x.idx + "/" + x.t.count) + " · " + K.fmt(x.amount, cc)).join(", ")} = <b>${K.fmt(inst, cc)}</b>` : "<br>Listende bu aya düşen taksit yok."}</div>`;
       const v = K.calc(val("eAmt")), inc = segVal("eIncl") === "yes";
       $("#ePrev").innerHTML = isNaN(v) ? (inst > 0 ? `Tutar yazmazsan bu ay listendeki taksitler sayılır: <b>${K.fmt(inst, cc)}</b>` : "Tutarı yazınca bu ekstreye ne ekleneceğini burada görürsün.")
-        : `${K.monthLabel(month)} ekstresine eklenecek <b>${K.fmt(inc ? v : v + inst, cc)}</b>${!inc && inst > 0 ? ` = ${K.fmt(v, cc)} + taksit ${K.fmt(inst, cc)}` : ""}${inc && inst > 0 ? ` <span class="faint">(taksitler bu tutarın içinde sayıldı)</span>` : ""}`;
+        : `${K.monthLabel(month)} ekstresine eklenecek <b>${K.fmt(inc ? Math.max(v, inst) : v + inst, cc)}</b>${!inc && inst > 0 ? ` = ${K.fmt(v, cc)} + taksit ${K.fmt(inst, cc)}` : ""}${inc && inst > 0 ? ` <span class="faint">(${inst > v + K.EPS ? "yazdığın tutar taksitlerden az, taksitler sayılır" : "taksitler bu tutarın içinde sayıldı"})</span>` : ""}`;
     };
     App.bindSeg(m, upd);
     $("#eAcc").onchange = () => load(false); $("#eMonth").onchange = () => load(true); $("#eAmt").addEventListener("input", upd);
@@ -542,8 +547,10 @@
     const prev = () => {
       const [cid, cc] = val("iAcc").split("|");
       const per = K.calc(val("iPer")), count = parseInt(val("iCount")) || 0, start = val("iStart");
-      const rows = I.upcomingRows(cid, cc, { per: per > 0 ? K.round2(per) : 0, count, start, excludeId: x ? x.id : null });
-      $("#iPreview").innerHTML = I.upcomingTable(rows, cc, val("iDesc").trim() || (x ? x.desc : "bu taksit"));
+      // kaydedince ne olacaksa onu göster: kopyaya gerçekten kaydedip oradan çiz
+      const copy = JSON.parse(App.snap()); let mark = null;
+      if (per > 0 && count >= 1 && start) mark = K.saveInst(copy, x ? copy.installments.find(i => i.id === x.id) : null, { cardId: cid, ccy: cc, desc: val("iDesc").trim() || (x ? x.desc : "bu taksit"), per: K.round2(per), count, start }, App.today()).id;
+      $("#iPreview").innerHTML = I.upcomingTable(I.upcomingRows(cid, cc, null, copy), cc, "", { markId: mark });
     };
     ["iPer", "iCount", "iDesc"].forEach(i => $("#" + i).addEventListener("input", prev));
     ["iAcc", "iStart"].forEach(i => $("#" + i).addEventListener("change", prev));
@@ -553,18 +560,18 @@
       if (!(per > 0) || !(count >= 1) || !start) return toast("Tutar, taksit sayısı ve ay gerekli");
       const [cid, cc] = val("iAcc").split("|");
       const data = { cardId: cid, ccy: cc, desc: val("iDesc").trim() || "Taksit", per, count, start };
-      if (x) Object.assign(x, data); else DB.installments.push(Object.assign({ id: K.uid("i") }, data));
+      K.saveInst(DB, x, data, App.today());
       App.closeModal(); App.commit("Taksit kaydedildi");
     };
-    const d = $("#iDel"); if (d) d.onclick = () => { const s = App.snap(); DB.installments = DB.installments.filter(i => i.id !== id); App.closeModal(); App.commit("Taksit silindi", s); };
+    const d = $("#iDel"); if (d) d.onclick = () => { const s = App.snap(); K.removeInst(DB, x); App.closeModal(); App.commit("Taksit silindi", s); };
     const pn = $("#iPreN");
     if (pn) {
       const updPre = () => { $("#iPreAmt").textContent = K.fmt((parseInt(pn.value) || 0) * x.per, x.ccy); };
       pn.addEventListener("input", updPre); updPre();
       $("#iPrePay").onclick = () => { const n = parseInt(pn.value) || 0; if (n < 1) return; App.closeModal(); openPayment(x.cardId, x.ccy, { amount: K.round2(n * x.per), note: x.desc + ": " + n + " taksit önden" }); };
-      $("#iPull").onclick = () => { const s = App.snap(); x.pullAt = val("iPullAt"); App.closeModal(); App.commit(x.desc + ": kalan taksitler " + K.monthLabel(x.pullAt) + " ekstresine alındı", s); };
+      $("#iPull").onclick = () => { const s = App.snap(); K.saveInst(DB, x, { pullAt: val("iPullAt") }, App.today()); App.closeModal(); App.commit(x.desc + ": kalan taksitler " + K.monthLabel(x.pullAt) + " ekstresine alındı", s); };
     }
-    const up = $("#iUnpull"); if (up) up.onclick = () => { const s = App.snap(); delete x.pullAt; App.closeModal(); App.commit("Erken kapatma geri alındı", s); };
+    const up = $("#iUnpull"); if (up) up.onclick = () => { const s = App.snap(); K.saveInst(DB, x, { pullAt: undefined }, App.today()); App.closeModal(); App.commit("Erken kapatma geri alındı", s); };
   }
 
   /* ---------- döviz borcu TL'ye çevrildi ---------- */
@@ -612,23 +619,10 @@
   }
 
   /* ---------- ekstre taksitlendirme ---------- */
-  // dönem içi tutarları "taksit dahil" girilmişse yeni ekstre taksiti o tutarlarda yoktur → ekle (silinince geri al)
-  function stmtBump(x, dir) {
-    const DB = App.DB;
-    if (dir < 0) { (x.bumps || []).forEach(b => { const st = DB.statements.find(z => z.id === b.id); if (st) st.amount = K.round2(st.amount - b.add); }); delete x.bumps; return []; }
-    const c = K.cardById(DB, x.cardId), t = App.today(), out = [];
-    for (let k = 0; k < x.count; k++) {
-      const m = K.ymAdd(x.start, k);
-      const st = DB.statements.find(z => z.cardId === x.cardId && z.ccy === x.ccy && z.month === m && z.estimate && z.instIncl);
-      if (!st || K.cutDateOf(st, c) <= t) continue;
-      const it = K.instFor(DB, m).find(i => i.t.id === x.id); if (!it) continue;
-      st.amount = K.round2(st.amount + it.amount); out.push({ id: st.id, add: it.amount, month: m });
-    }
-    x.bumps = out; return out;
-  }
+  function stmtBump(x, dir) { if (dir < 0) { K.unbumpInst(App.DB, x); return []; } return K.bumpInst(App.DB, x, App.today()); }
   /* kullanıcı tutarı yeniden yazdıysa (bankadaki rakam taksiti içerir) eklenen taksit kaydı unutulur */
   function clearBumps(stId) { App.DB.installments.forEach(x => { if (x.bumps) x.bumps = x.bumps.filter(b => b.id !== stId); }); }
-  function bumpOf(stId) { return App.DB.installments.reduce((a, x) => a + (x.bumps || []).filter(b => b.id === stId).reduce((s2, b) => s2 + b.add, 0), 0); }
+  function bumpOf(stId, db) { return (db || App.DB).installments.reduce((a, x) => a + (x.bumps || []).filter(b => b.id === stId).reduce((s2, b) => s2 + b.add, 0), 0); }
   function openStmtInst(o) {
     const DB = App.DB, t = App.today();
     const x = o.id ? DB.installments.find(i => i.id === o.id) : null;

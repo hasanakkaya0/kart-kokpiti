@@ -114,9 +114,9 @@
   }
 
   /* ---------- bir hesabın ileriki ayları (dönem içi + taksit) ---------- */
-  function upcomingRows(cardId, ccy, extra) {
-    // extra: taksit formundaki taslak {per,count,start,excludeId}
-    const DB = App.DB, t = App.today(), c = K.cardById(DB, cardId);
+  function upcomingRows(cardId, ccy, extra, db) {
+    // extra: ekstre taksiti formundaki taslak {per,count,start,excludeId}; db: önizleme için kaydedilmiş gibi hazırlanmış kopya
+    const DB = db || App.DB, t = App.today(), c = K.cardById(DB, cardId);
     if (!c) return [];
     const start = K.nextPeriodMonth(c, t);
     const L = K.ledger(DB, cardId, ccy, t);
@@ -135,12 +135,15 @@
       // dönem içi tutara taksit dahilse taksiti ayrıca sayma
       let instCounted = row && (!row.estimate || row.st.instIncl) ? 0 : instTotal;
       // ekstre taksiti, "taksit dahil" dönem içine uygulama tarafından eklendiyse ayrı göster
-      const bump = row && row.estimate ? K.round2(I.bumpOf(row.id)) : 0;
-      if (bump > K.EPS) { period = K.round2(period - bump); instCounted += bump; }
+      const bump = row && row.estimate ? K.round2(I.bumpOf(row.id, DB)) : 0;
+      // yazılan tutar o ayın taksitlerinden azsa taksitler sayılır
+      const short = !!(row && row.instShort && !insts.some(x => x.t.id === (extra && extra.excludeId)));
+      if (short) { period = 0; instCounted = instTotal; }
+      else if (bump > K.EPS) { period = K.round2(period - bump); instCounted += bump; }
       const pend = (m === start && ccy === K.accountsOf(c)[0]) ? K.cardPending(DB, cardId) : { total: 0, items: [] };
       const total = K.round2(period + instCounted + draft + pend.total);
       if (total <= K.EPS && !insts.length && !draft) continue;
-      out.push({ month: m, period, insts, instTotal, draft, total, inclNote: row && row.estimate && row.st.instIncl, isNext: m === start, pend: pend.total, pendCcys: [...new Set(pend.items.map(x => x.ccy))] });
+      out.push({ month: m, period, insts, instTotal, draft, total, inclNote: row && row.estimate && row.st.instIncl && !short, short: short ? K.round2(row.spend - bump) : 0, stId: row && row.id, isNext: m === start, pend: pend.total, pendCcys: [...new Set(pend.items.map(x => x.ccy))] });
     }
     return out;
   }
@@ -154,7 +157,8 @@
     return `<div class="up-table">${head}${rows.map(r => { cum += r.total; run += r.total; return `<div class="up-row ${hasCum ? "cum" : ""} ${opts && opts.card ? "clickable" : ""}" ${opts && opts.card ? `data-act="periodOne" data-card="${opts.card}" data-ccy="${ccy}" data-month="${r.month}" title="Bu ayı güncelle"` : ""}>
       <b>${K.monthLabel(r.month, true)}</b>
       <span class="up-parts">${[r.period > K.EPS ? `<span class="chip soon">${r.isNext ? "dönem içi" : "girilen tutar"} ${K.fmt(r.period, ccy, { noDec: true })}</span>` : "",
-        ...r.insts.map(x => `<span class="chip carry">${esc(x.t.desc)} ${x.pulled ? "kalan " + x.n : x.idx + "/" + x.t.count}${r.inclNote && x.t.kind !== "stmt" ? " (dahil)" : ""} · ${K.fmt(x.amount, ccy, { noDec: true })}</span>`),
+        r.short > K.EPS ? `<span class="chip faint" title="Yazdığın tutar bu ayın taksitlerinden az, o yüzden taksitler sayıldı">yazdığın ${K.fmt(r.short, ccy, { noDec: true })} sayılmadı</span>` : "",
+        ...r.insts.map(x => `<span class="chip ${opts && opts.markId === x.t.id ? "new" : "carry"}">${esc(x.t.desc)} ${x.pulled ? "kalan " + x.n : x.idx + "/" + x.t.count}${r.inclNote && x.t.kind !== "stmt" && !(x.t.bumps || []).some(b => b.id === r.stId) ? " (dahil)" : ""} · ${K.fmt(x.amount, ccy, { noDec: true })}</span>`),
         r.pend > 0 ? `<span class="chip soon" style="background:var(--warn-soft);color:var(--warn)">bekleyen ${K.fmt(r.pend, "TRY", { noDec: true })}${r.pendCcys.some(x => x !== "TRY") ? " (" + r.pendCcys.filter(x => x !== "TRY").join("/") + " olarak yansıyacak)" : ""}</span>` : "",
         r.draft ? `<span class="chip new">${esc(draftLabel || "yeni taksit")} · ${K.fmt(r.draft, ccy, { noDec: true })}</span>` : ""].join("")}</span>
       <span class="num up-total">${K.fmt(r.total, ccy)}</span>${hasCum ? `<span class="num up-total cumv">${K.fmt(run, ccy)}</span>` : ""}</div>`; }).join("")}

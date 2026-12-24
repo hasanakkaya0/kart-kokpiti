@@ -656,5 +656,35 @@ eq("calc harf reddi", isNaN(KT.calc("alert(1)")), true);
   const M = KT.mergeDB(B, L, R); eq("birleştir: tekrar birleştirmek değiştirmez", KT.same(KT.mergeDB(B, L, M), M), true);
 }
 
+/* "taksitler dahil" yazılan tutar ile taksit listesi */
+{
+  const mk = () => {
+    const DB = base();
+    DB.installments.push({ id: "mx", cardId: "c1", ccy: "TRY", desc: "MX", per: 949.83, count: 6, start: "2026-09" });
+    DB.installments.push({ id: "hm", cardId: "c1", ccy: "TRY", desc: "HM", per: 766.33, count: 3, start: "2026-11" });
+    DB.statements.push({ id: "nov", cardId: "c1", ccy: "TRY", month: "2026-11", amount: 14599.85, basis: "new", estimate: true, instIncl: true });
+    DB.statements.push({ id: "dec", cardId: "c1", ccy: "TRY", month: "2026-12", amount: 766.33, basis: "new", estimate: true, instIncl: true });
+    return DB;
+  };
+  const fresh = (DB, m) => KT.ledger(DB, "c1", "TRY", today).rows.find(r => r.month === m).fresh;
+  const mic = { cardId: "c1", ccy: "TRY", desc: "Mic", per: 587.46, count: 9, start: "2026-11" };
+  let DB = mk();
+  eq("dahil: tutar taksitlerden azsa taksitler sayılır", fresh(DB, "2026-12"), 1716.16);
+  eq("dahil: tutar taksitlerden çoksa olduğu gibi", fresh(DB, "2026-11"), 14599.85);
+  eq("dahil: limit de taksitleri sayar", KT.pendingLoad(DB, DB.cards[0], "TRY", today).total, KT.round2(14599.85 + 1716.16 + 1716.16 + 949.83));
+  const x = KT.saveInst(DB, null, mic, today);
+  eq("yeni taksit: dahil yazılmış döneme eklenir", fresh(DB, "2026-11"), 15187.31);
+  eq("yeni taksit: az yazılmış ayda taksit toplamı", fresh(DB, "2026-12"), 2303.62);
+  KT.saveInst(DB, x, { desc: "Mic Mini2" }, today);
+  eq("taksiti yeniden kaydetmek ikinci kez eklemez", fresh(DB, "2026-11"), 15187.31);
+  KT.saveInst(DB, x, { per: 600 }, today);
+  eq("taksit tutarı değişince eklenen de değişir", fresh(DB, "2026-11"), 15199.85);
+  KT.removeInst(DB, x);
+  eq("taksit silinince eklenen geri alınır", [fresh(DB, "2026-11"), DB.installments.length], [14599.85, 2]);
+  DB = mk(); DB.installments.push(Object.assign({ id: "eski" }, mic));
+  KT.saveInst(DB, DB.installments[2], { desc: "Mic Mini2" }, today);
+  eq("bankanın rakamında olan taksiti düzenlemek tutarı artırmaz", fresh(DB, "2026-11"), 14599.85);
+}
+
 console.log(`\n${pass} geçti, ${fail} kaldı`);
 process.exit(fail ? 1 : 0);
