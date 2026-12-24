@@ -250,10 +250,10 @@
       const cur = row ? (est || row.basis === "new" ? row.st.amount : row.fresh) : "";
       const inc = est ? !!row.st.instIncl : (isNext ? !!DB.settings.periodInstIncl : true);
       const pnd = isNext && ccy === K.accountsOf(c)[0] ? K.cardPending(DB, c.id) : { total: 0, items: [] };
-      const chip = isNext ? ' <span class="chip soon" style="font-size:10.5px;padding:1px 7px">dönem içi</span>' : "";
+      const chip = isNext && (view === "kart" || m !== mainM) ? ' <span class="chip soon" style="font-size:10.5px;padding:1px 7px">dönem içi</span>' : "";
       const shown = cur !== "" ? String(cur).replace(".", ",") : "";
       return `<div class="batch-row"><div><div class="nm">${view === "kart" ? K.monthLabel(m) : `<span style="width:10px;height:10px;border-radius:3px;background:${cardColor(c)}"></span>${esc(c.name)} ${ccyPill(ccy)}`}${chip}</div>
-          <div class="hint">kesim ${K.fmtDate(cut)}${row && row.st.updated ? " · son güncelleme " + K.fmtDate(row.st.updated) : ""}</div>
+          <div class="hint">kesim ${K.fmtDate(cut)}${row && row.st.updated ? " · " + K.fmtDate(row.st.updated) + " yazıldı" : ""}</div>
           ${insts.length ? `<div class="hint">taksitler: ${insts.map(x => esc(x.t.desc)).join(", ")} · ${K.fmt(inst, ccy)}</div>` : ""}
           <div class="hint pv"></div></div>
           <div><input type="text" inputmode="decimal" enterkeyhint="next" data-acc="${c.id}|${ccy}" data-m="${m}" data-inst="${inst}" data-ccy="${ccy}" data-inc="${inc ? 1 : ""}" value="${shown}" placeholder="${inst > 0 ? "boş = taksitler" : "0,00"}" aria-label="${esc(c.name)} ${K.monthLabel(m)}" ${focus ? "autofocus" : ""}>
@@ -274,15 +274,12 @@
       return list.join("") || `<div class="empty">Bu ay için kesilmemiş ekstre yok.</div>`;
     };
     const m = App.modal(`
-      ${mh("Ekstrelere gelecek tutarlar", "Bankanın uygulamasında gördüğünü yaz: bu dönem için <b>dönem içi harcamalar</b>, ileri aylar için o ayın ekstresine yansıyacak tutar.")}
-      ${segHtml("puView", [["ay", "Aya göre"], ["kart", "Karta göre"]], view)}
-      <div style="margin-top:var(--s3)">
-        <select id="puMonth" aria-label="Hangi ay">${months.map(x => `<option value="${x}" ${x === month ? "selected" : ""}>${K.monthLabel(x)}${x === mainM ? " · bu dönem" : ""}</option>`).join("")}</select>
-        <select id="puAcc" aria-label="Hangi kart">${accountOptions(acc)}</select>
-      </div>
-      <div id="puRows" style="margin-top:var(--s3)">${rowsHtml()}</div>
-      <div class="note" style="margin-top:var(--s2)">Kutudan çıkınca kendisi kaydeder, <b>Enter</b> sonrakine geçer. Kutuyu boşaltırsan yazdığın tutar silinir. İşlem yazabilirsin: 3500+250.</div>
-      <div class="btnrow"><button class="btn" data-close>Bitti</button></div>
+      ${mh("Ekstrelere gelecek tutarlar", "", "Bankanın uygulamasında gördüğünü yaz: bu dönem için <b>dönem içi harcamalar</b>, ileri aylar için o ayın ekstresine yansıyacak tutar.<br>Kutudan çıkınca kendisi kaydeder, <b>Enter</b> sonrakine geçer. Kutuyu boşaltırsan yazdığın tutar silinir. İşlem yazabilirsin: 3500+250.")}
+      <div class="row2 nolbl"><div>${segHtml("puView", [["ay", "Aya göre"], ["kart", "Karta göre"]], view)}</div>
+        <div><select id="puMonth" aria-label="Hangi ay">${months.map(x => `<option value="${x}" ${x === month ? "selected" : ""}>${K.monthLabel(x)}${x === mainM ? " · bu dönem" : ""}</option>`).join("")}</select>
+        <select id="puAcc" aria-label="Hangi kart">${accountOptions(acc)}</select></div></div>
+      <div id="puRows" class="rows-tight">${rowsHtml()}</div>
+      <div class="btnrow mfoot"><button class="btn" data-close>Bitti</button></div>
     `, { wide: true });
 
     const pv = (inp, saved) => {
@@ -354,18 +351,18 @@
     const fx = K.accountsOf(c).filter(a => a !== "TRY");
     const ccy0 = x ? x.ccy : (c.lastPendCcy || fx[0] || "TRY");   // kartta son seçilen para birimi hatırlanır
     App.modal(`
-      ${mh(x ? "Bekleyen işlemi düzenle" : "Bekleyen işlem ekle", "Bankanın <b>bekleyenler / provizyon</b> bölümünde TL olarak görünen işlem. Limitten hemen düşer ve bu dönemin harcamalarında görünür; karta yansıyınca seçtiğin hesabın dönem içine geçer.")}
-      <label class="lbl">Kart</label><select id="wCard">${activeCards().map(k => `<option value="${k.id}" ${k.id === c.id ? "selected" : ""}>${esc(k.name)}</option>`).join("")}</select>
+      ${mh(x ? "Bekleyen işlemi düzenle" : "Bekleyen işlem ekle", "", "Bankanın <b>bekleyenler / provizyon</b> bölümünde TL olarak görünen işlem. Limitten hemen düşer ve bu dönemin harcamalarında görünür; karta yansıyınca seçtiğin hesabın dönem içine geçer.")}
       <label class="lbl">Bankada görünen tutar (₺)</label>
       <input type="text" id="wAmt" class="big" inputmode="decimal" value="${x ? String(x.amountTL).replace(".", ",") : ""}" placeholder="0,00" autofocus>
+      <label class="lbl">Kart</label><select id="wCard">${activeCards().map(k => `<option value="${k.id}" ${k.id === c.id ? "selected" : ""}>${esc(k.name)}</option>`).join("")}</select>
       <label class="lbl">Karta hangi para biriminde yansıyacak?</label>
       <div id="wCcyBox">${segHtml("wCcy", [["TRY", "₺ TL"], ["EUR", "€ Euro"], ["USD", "$ Dolar"]], ccy0)}</div>
-      <div class="row2">
-        <div><label class="lbl">Not <span class="opt">(opsiyonel)</span></label><input type="text" id="wNote" value="${x ? esc(x.note || "") : ""}" placeholder="ör. Amazon"></div>
-        <div><label class="lbl">Tarih</label><input type="date" id="wDate" value="${x ? x.d : K.isoDate(t)}"></div>
-      </div>
       <div id="wInfo" class="note" style="margin-top:var(--s2)"></div>
-      <div class="btnrow"><button class="btn" id="wSave">Kaydet</button><button class="btn ghost" data-close>Vazgeç</button></div>`);
+      <div class="row2">
+        <div><label class="lbl">Tarih</label><input type="date" id="wDate" value="${x ? x.d : K.isoDate(t)}"></div>
+        <div><label class="lbl">Not <span class="opt">(opsiyonel)</span></label><input type="text" id="wNote" value="${x ? esc(x.note || "") : ""}" placeholder="ör. Amazon"></div>
+      </div>
+      ${mfoot("wSave", "Bekleyeni kaydet")}`);
     const m = $("#modal");
     App.attachCalc($("#wAmt"));
     const upd = () => {
@@ -397,12 +394,11 @@
     const ccy0 = accs.includes(x.ccy) ? x.ccy : accs[0];
     App.modal(`
       ${mh("Karta yansıdı", `${esc(c.name)} · ${x.note ? esc(x.note) + " · " : ""}bekleyen ${K.fmt(x.amountTL, "TRY")} (${K.fmtDate(x.d)})`)}
-      <label class="lbl">Hangi para biriminde yansıdı?</label>
       ${segHtml("ypCcy", accs.map(a => [a, a === "TRY" ? "₺ TL" : a === "EUR" ? "€ Euro" : "$ Dolar"]), ccy0)}
       <label class="lbl">Karta yansıyan tutar</label>
       <input type="text" id="ypAmt" class="big" inputmode="decimal" autofocus>
       <div id="ypInfo" class="note box" style="margin-top:var(--s3)"></div>
-      <div class="btnrow"><button class="btn" id="ypSave">Dönem içine ekle</button><button class="btn ghost" data-close>Vazgeç</button></div>`);
+      ${mfoot("ypSave", "Dönem içine ekle")}`);
     const m = $("#modal");
     App.attachCalc($("#ypAmt"));
     const fill = () => {
@@ -449,6 +445,8 @@
   }
 
   /* ---------- taksit ---------- */
+  /* katlı "ileriki aylar" başlığında sıradaki ayın tutarı */
+  const nextMonthText = (rows, cc) => rows.length ? ` · ${K.monthLabel(rows[0].month, true)} ${K.fmt(rows[0].total, cc)}` : "";
   function openInstForm(id, cardId, ccy) {
     const DB = App.DB;
     const x = id ? DB.installments.find(i => i.id === id) : null;
@@ -492,7 +490,7 @@
       if (per > 0 && count >= 1 && start) mark = K.saveInst(copy, x ? copy.installments.find(i => i.id === x.id) : null, { cardId: cid, ccy: cc, desc: val("iDesc").trim() || (x ? x.desc : "bu taksit"), per: K.round2(per), count, start }, App.today()).id;
       const rows = I.upcomingRows(cid, cc, null, copy);
       $("#iPreview").innerHTML = I.upcomingTable(rows, cc, "", { markId: mark });
-      $("#iNext").textContent = rows.length ? ` · ${K.monthLabel(rows[0].month, true)} ${K.fmt(rows[0].total, cc)}` : "";   // katlıyken de sıradaki ayın tutarı görünür
+      $("#iNext").textContent = nextMonthText(rows, cc);
     };
     ["iPer", "iCount", "iDesc"].forEach(i => $("#" + i).addEventListener("input", prev));
     ["iAcc", "iStart"].forEach(i => $("#" + i).addEventListener("change", prev));
@@ -526,17 +524,15 @@
     const day = r.due < t ? K.isoDate(new Date(r.due.getFullYear(), r.due.getMonth(), r.due.getDate() + 1)) : K.isoDate(t);
     const rate0 = K.rateFor(DB, K.ymOf(t), ccy) || "";
     App.modal(`
-      ${mh("Döviz borcu TL'ye çevrildi", `Banka ödenmeyen ${K.CCY_NAME[ccy].toLocaleLowerCase("tr-TR")} borcunu kendi kuruyla TL'ye çevirip kartın TL hesabına aktarır. ${K.CCY_NAME[ccy]} hesabının kalanı düşer, TL hesabının borcu o kadar artar; toplam borç değişmez, asgari etkilenmez.`)}
-      <div class="note box"><b>${esc(c.name)} ${ccy} · ${K.monthLabel(r.month)} ekstresi</b> — kalan <b>${K.fmt(r.rem, ccy)}</b> · son ödeme ${K.fmtDate(r.due)}</div>
-      <div class="row3">
-        <div><label class="lbl">Çevrilen ${K.CCY_SYM[ccy]}</label><input type="text" id="cvA" inputmode="decimal" value="${String(r.rem).replace(".", ",")}" autofocus></div>
+      ${mh("Döviz borcu TL'ye çevrildi", "", `Banka ödenmeyen ${K.CCY_NAME[ccy].toLocaleLowerCase("tr-TR")} borcunu kendi kuruyla TL'ye çevirip kartın TL hesabına aktarır. ${K.CCY_NAME[ccy]} hesabının kalanı düşer, TL hesabının borcu o kadar artar; toplam borç değişmez, asgari etkilenmez.<br>Bankanın uygulamasında çevrim işleminin TL tutarını görüyorsan onu yaz, kur kendiliğinden hesaplanır.`)}
+      <label class="lbl">Çevrilen ${K.CCY_SYM[ccy]}</label><input type="text" id="cvA" class="big" inputmode="decimal" value="${String(r.rem).replace(".", ",")}" autofocus>
+      <div class="row2">
         <div><label class="lbl">Bankanın kuru</label><input type="text" id="cvR" inputmode="decimal" value="${String(rate0).replace(".", ",")}"></div>
         <div><label class="lbl">TL karşılığı</label><input type="text" id="cvT" inputmode="decimal"></div>
       </div>
-      <div class="note" style="margin-top:var(--s2)">Bankanın uygulamasında çevrim işleminin TL tutarını görüyorsan onu yaz — kur kendiliğinden hesaplanır.</div>
+      <div class="note box"><b>${esc(c.name)} ${ccy} · ${K.monthLabel(r.month)}</b> · kalan <b>${K.fmt(r.rem, ccy)}</b> · son ödeme ${K.fmtDate(r.due)}<div id="cvSum"></div></div>
       <label class="lbl">Çevrim tarihi</label><input type="date" id="cvD" value="${day}">
-      <div id="cvSum" class="note box" style="margin-top:var(--s3)"></div>
-      <div class="btnrow"><button class="btn" id="cvSave">Kaydet</button><button class="btn ghost" data-close>Vazgeç</button></div>
+      ${mfoot("cvSave", "Çevrimi kaydet")}
     `);
     let tlTouched = false;
     const sum = () => {
@@ -579,29 +575,28 @@
     const startM = x ? x.start : K.nextPeriodMonth(c, t);
     const done = x ? K.instDone(x, K.ymAdd(K.nextPeriodMonth(c, t), -1)) : 0;
     App.modal(`
-      ${mh(x ? "Ekstre taksitlendirme" : "Bu ekstreyi taksitlendirdim", "Bankanın ekstre taksitlendirmesiyle kalan borç <b>faizli taksite</b> döner: güncel borçtan çıkar, her ay bir taksit ekstreye gelir. Taksitler limitten düşmeye devam eder.")}
-      <div class="note box"><b>${esc(c.name)} ${ccy !== "TRY" ? ccy : ""} · ${K.monthLabel(row.month)} ekstresi</b> — dönem borcu ${K.fmt(row.amount, ccy)} · ödenen ${K.fmt(row.paid, ccy)}${x ? "" : ` · kalan <b>${K.fmt(row.rem, ccy)}</b>${row.minGap > K.EPS ? ` · asgari eksik <b>${K.fmt(row.minGap, ccy)}</b>` : ""}`}</div>
+      ${mh(x ? "Ekstre taksitlendirme" : "Bu ekstreyi taksitlendirdim", "", "Bankanın ekstre taksitlendirmesiyle kalan borç <b>faizli taksite</b> döner: güncel borçtan çıkar, her ay bir taksit ekstreye gelir. Taksitler limitten düşmeye devam eder.<br>Aylık taksit orandan hesaplanır; bankanın gösterdiği tutar varsa onu yaz.")}
       <label class="lbl">Taksitlendirilen tutar</label>
       <input type="text" id="siP" class="big" inputmode="decimal" value="${String(left).replace(".", ",")}" autofocus>
-      ${!x && row.minGap > K.EPS ? `<div class="note" style="margin-top:var(--s1)">Bankalar genelde önce asgariyi ödemeni ister; bu yüzden kalan − asgari eksik (${K.fmt(row.rem - row.minGap, ccy)}) yazıldı. Asgariyi ayrıca ödemen gerekiyor.</div>` : ""}
-      <div class="row3">
+      <div class="note box" style="margin-top:var(--s3)"><b>${esc(c.name)} ${ccy !== "TRY" ? ccy : ""} · ${K.monthLabel(row.month)}</b> · dönem borcu ${K.fmt(row.amount, ccy)} · ödenen ${K.fmt(row.paid, ccy)}${x ? "" : ` · kalan <b>${K.fmt(row.rem, ccy)}</b>`}${!x && row.minGap > K.EPS ? `<br>Asgari eksik <b>${K.fmt(row.minGap, ccy)}</b>: banka genelde önce onu ister, bu yüzden tutardan düşüldü. Asgariyi ayrıca öde.` : ""}</div>
+      <div class="row2">
         <div><label class="lbl">Taksit sayısı</label><input type="number" id="siN" min="2" max="36" value="${x ? x.count : 3}"></div>
+        <div><label class="lbl">İlk ekstre ayı</label><input type="month" id="siS" value="${startM}"></div>
+      </div>
+      <div class="row2">
         <div><label class="lbl">Aylık faiz %</label><input type="text" id="siR" inputmode="decimal" value="${String(x && x.rate != null ? x.rate : ri.akt).replace(".", ",")}"></div>
-        <div><label class="lbl">İlk taksit ekstresi</label><input type="month" id="siS" value="${startM}"></div>
+        <div><label class="lbl">Aylık taksit</label><input type="text" id="siPer" inputmode="decimal" value="${x ? String(x.per).replace(".", ",") : ""}"></div>
       </div>
       <label class="check" style="margin-top:var(--s2)"><input type="checkbox" id="siTax" ${!x || x.taxIncl !== false ? "checked" : ""}> <span>Faize KKDF + BSMV ekle (×${String(DB.settings.taxMult).replace(".", ",")})</span></label>
-      <label class="lbl">Aylık taksit <span class="opt">bankanın gösterdiği tutar varsa onu yaz</span></label>
-      <input type="text" id="siPer" inputmode="decimal" value="${x ? String(x.per).replace(".", ",") : ""}">
       <div id="siSum" class="note" style="margin-top:var(--s2)"></div>
-      <label class="lbl">Bu kartın ileriki ayları</label>
-      <div id="siPrev" class="card flat" style="padding:8px 14px"></div>
+      <details class="adv"><summary>Bu kartın ileriki ayları<span id="siNext" class="num"></span></summary><div id="siPrev"></div></details>
       ${x ? `<details class="adv" ${x.pullAt ? "open" : ""}><summary>Erken kapatma</summary>
         ${x.pullAt ? `<div class="alert info" style="margin-top:var(--s3)"><span class="ic">${ic("ok")}</span><div class="grow">Kalan taksitler <b>${K.monthLabel(x.pullAt)}</b> ekstresine ${x.pullAmount ? K.fmt(x.pullAmount, ccy) + " olarak" : "toplu"} geliyor.</div><button id="siUnpull" type="button">Geri al</button></div>`
         : `<div class="note" style="margin-top:var(--s2)">Erken kapatınca banka kalan taksitlerin faizini düşer; bankanın söylediği kapama tutarını yaz (kalan anapara tahmini dolu gelir).</div>
           <div style="display:flex;gap:8px;align-items:center;margin-top:var(--s2);flex-wrap:wrap"><select id="siPullAt" style="width:auto">${[0, 1, 2].map(k => K.ymAdd(K.nextPeriodMonth(c, t), k)).filter(m => m >= x.start && m <= K.ymAdd(x.start, x.count - 1)).map(m => `<option value="${m}">${K.monthLabel(m)} ekstresine</option>`).join("")}</select>
           <input type="text" id="siPullAmt" inputmode="decimal" style="width:140px" value="${String(K.annuityLeft(x.per, (x.rate || 0) / 100 * (x.taxIncl === false ? 1 : DB.settings.taxMult), x.count - done)).replace(".", ",")}"><button class="btn sm soft" id="siPull" type="button">Erken kapat</button></div>`}
       </details>` : ""}
-      <div class="btnrow"><button class="btn" id="siSave">${x ? "Kaydet" : "Taksitlendirmeyi kaydet"}</button>${x ? `<button class="btn danger" id="siDel">Sil</button>` : ""}<button class="btn ghost" data-close>Vazgeç</button></div>
+      ${mfoot("siSave", "Taksitlendirmeyi kaydet", x ? `<button type="button" class="bad" id="siDel">Taksitlendirmeyi sil</button>` : "")}
     `);
     App.attachCalc($("#siP")); App.attachCalc($("#siPer"));
     let perTouched = !!x;
@@ -615,6 +610,7 @@
       const rc = $("#siRecalc"); if (rc) rc.onclick = () => { perTouched = false; upd(); };
       const rows = I.upcomingRows(cardId, ccy, { per: per > 0 ? per : 0, count: n, start: val("siS"), excludeId: x ? x.id : null });
       $("#siPrev").innerHTML = I.upcomingTable(rows, ccy, "ekstre taksiti");
+      $("#siNext").textContent = nextMonthText(rows, ccy);
     };
     ["siP", "siN", "siR"].forEach(i => $("#" + i).addEventListener("input", upd));
     ["siS", "siTax"].forEach(i => $("#" + i).addEventListener("change", upd));

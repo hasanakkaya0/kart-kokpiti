@@ -5,7 +5,7 @@
 (function () {
   "use strict";
   const K = window.KT, App = window.App, I = App.I;
-  const { ic, COLORS, BANKS, persist, toast, mh, val, num, segVal, segHtml, activeCards, cardColor, ccyPill, accountOptions, currentStmtMonth, devirAt, limParts, hotAccounts, sharedNetTL, restructLeft, fmtTL0, rateText, chipClass, rateLine, esc, $, $$, loadDB, initTheme } = I;
+  const { ic, COLORS, BANKS, persist, toast, mh, mfoot, val, num, segVal, segHtml, activeCards, cardColor, ccyPill, accountOptions, currentStmtMonth, devirAt, limParts, hotAccounts, sharedNetTL, restructLeft, fmtTL0, rateText, chipClass, rateLine, esc, $, $$, loadDB, initTheme } = I;
 
   /* ================= AYARLAR ================= */
   function renderAyarlar() {
@@ -172,12 +172,12 @@
   function openGroupForm(id) {
     const DB = App.DB, g = id ? K.groupById(DB, id) : null;
     App.modal(`
-      ${mh(g ? "Ortak limit grubu" : "Yeni ortak limit grubu", "Aynı limiti paylaşan kartları seç.")}
+      ${mh(g ? "Ortak limit grubu" : "Yeni ortak limit grubu")}
       <label class="lbl">Grup adı</label><input type="text" id="gName" value="${g ? esc(g.name) : ""}" placeholder="ör. Akbank ortak limit" autofocus>
       <label class="lbl">Ortak limit (₺)</label><input type="text" id="gLimit" inputmode="decimal" value="${g && g.limit ? g.limit : ""}">
-      <label class="lbl">Kartlar</label>
+      <label class="lbl">Aynı limiti paylaşan kartlar</label>
       <div class="chips" id="gCards">${activeCards().map(c => `<button type="button" data-v="${c.id}" class="${g && c.groupId === g.id ? "on" : ""}">${esc(c.name)}</button>`).join("")}</div>
-      <div class="btnrow"><button class="btn" id="gSave">Kaydet</button>${g ? `<button class="btn danger" id="gDel">Grubu sil</button>` : ""}<button class="btn ghost" data-close>Vazgeç</button></div>`);
+      ${mfoot("gSave", "Grubu kaydet", g ? `<button type="button" class="bad" id="gDel">Grubu sil</button>` : "")}`);
     App.attachCalc($("#gLimit"));
     $("#gCards").onclick = e => { const b = e.target.closest("button"); if (b) b.classList.toggle("on"); };
     $("#gSave").onclick = () => {

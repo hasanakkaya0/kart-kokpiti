@@ -6,7 +6,7 @@
 (function () {
   "use strict";
   const K = window.KT, App = window.App, I = App.I;
-  const { ic, moneyHtml, COLORS, BANKS, persist, toast, mh, val, num, segVal, segHtml, activeCards, cardColor, ccyPill, accountOptions, currentStmtMonth, devirAt, limParts, hotAccounts, sharedNetTL, restructLeft, fmtTL0, rateText, chipClass, rateLine, esc, $, $$, loadDB, initTheme } = I;
+  const { ic, moneyHtml, COLORS, BANKS, persist, toast, mh, mfoot, val, num, segVal, segHtml, activeCards, cardColor, ccyPill, accountOptions, currentStmtMonth, devirAt, limParts, hotAccounts, sharedNetTL, restructLeft, fmtTL0, rateText, chipClass, rateLine, esc, $, $$, loadDB, initTheme } = I;
   const fetchRates = (...a) => I.fetchRates(...a);
   /* ---------- borç bitiş planı ---------- */
   function openPayoff() {
@@ -19,7 +19,7 @@
     const M0 = K.simulatePayoff(DB, 0, t, { minOnly: true }).months[0];
     const nowMin = M0 ? M0.minNeed : 0;
     App.modal(`
-      ${mh("Borç bitiş planı", "Her ay borca ayırabileceğin tutarı yaz: ay ay hangi kartın ne zaman biteceğini ve toplam faizi gösterir. Bilinen dönem içi harcamalar, taksitler ve bekleyenler hesaba katılır.")}
+      ${mh("Borç bitiş planı", "", "Her ay borca ayırabileceğin tutarı yaz: ay ay hangi kartın ne zaman biteceğini ve toplam faizi gösterir. Bilinen dönem içi harcamalar, taksitler ve bekleyenler hesaba katılır.<br><b>Varsayımlar:</b> yeni harcama yapmadığın (girilmiş dönem içi, taksit ve bekleyenler hariç), her ay önce tüm asgarilerin, sonra artan paranın seçtiğin sıraya göre (varsayılan: faizi en yüksek borç) ödendiği varsayılır. Faiz her ekstrenin dönem borcuna göre TCMB kademesinden, KKDF/BSMV dahil hesaplanır; faize faiz işlemez. Dövizler bugünkü kurla TL'ye çevrilir.")}
       <label class="lbl">Her ay borca ayırabileceğim (₺)</label>
       <input type="text" id="poAmt" class="big" inputmode="decimal" value="${init}" autofocus>
       <label class="lbl">Bu ay (${K.MONTHS[t.getMonth()]}) daha ödeyeceğim (₺)</label>
@@ -37,7 +37,7 @@
         <span>Ayda</span><input type="text" id="poPlus" inputmode="decimal" value="2000" style="width:130px"><span>₺ fazla ödersem</span>
         <div id="poPlusOut" style="flex-basis:100%"></div>
       </div>
-      <div class="note" style="margin-top:var(--s3)">Varsayımlar: yeni harcama yapmadığın (girilmiş dönem içi, taksit ve bekleyenler hariç), her ay önce tüm asgarilerin, sonra artan paranın seçtiğin sıraya göre (varsayılan: faizi en yüksek borç) ödendiği varsayılır. Faiz her ekstrenin dönem borcuna göre TCMB kademesinden, KKDF/BSMV dahil hesaplanır; faize faiz işlemez. Dövizler bugünkü kurla TL'ye çevrilir. Gerçek tutarlar bankanın hesabına göre biraz oynar.</div>
+      <div class="note" style="margin-top:var(--s3)">Gerçek tutarlar bankanın hesabına göre biraz oynar; varsayımlar yukarıdaki ⓘ'de.</div>
     `, { wide: true });
     App.attachCalc($("#poAmt"));
     App.attachCalc($("#poPlus"));
@@ -116,10 +116,10 @@
   function openPlanner() {
     const DB = App.DB;
     App.modal(`
-      ${mh("Elimdeki parayı dağıt", "Önce gecikmiş, sonra son ödemesi yaklaşan <b>asgariler</b> (sicil ve kart kapanmaması için, pazarlıksız). Artan para <b>faizi en yüksek borçtan</b> kapatmaya gider; faizler eşitse asgari oranı yüksek kart önce (sonraki ayın asgari yükü daha çok düşer).")}
+      ${mh("Elimdeki parayı dağıt", "", "Önce gecikmiş, sonra son ödemesi yaklaşan <b>asgariler</b> (sicil ve kart kapanmaması için, pazarlıksız). Artan para <b>faizi en yüksek borçtan</b> kapatmaya gider; faizler eşitse asgari oranı yüksek kart önce (sonraki ayın asgari yükü daha çok düşer).")}
       <label class="lbl">Elindeki tutar (₺)</label>
       <input type="text" id="plAmt" class="big" inputmode="decimal" placeholder="ör. 25000" autofocus>
-      <div class="btnrow"><button class="btn" id="plGo">Planla</button><button class="btn ghost" data-close>Kapat</button></div>
+      ${mfoot("plGo", "Dağıtımı göster")}
       <div id="plOut"></div>`);
     App.attachCalc($("#plAmt"));
     $("#plGo").onclick = () => {
@@ -130,7 +130,7 @@
         ${P.lines.map(l => `<div class="kv-line"><span><b>${esc(l.item.card.name)}</b> ${ccyPill(l.item.ccy)} <span class="faint" style="font-size:12.5px">${l.kind} · ${esc(l.why)}</span></span><span class="num">${K.fmt(l.amount, l.item.ccy)}${l.item.ccy !== "TRY" ? ` <span class="faint">≈ ${K.fmt(l.tl)}</span>` : ""}</span></div>`).join("")}
         <div class="note" style="margin-top:var(--s2)">Dağıtılan ${K.fmt(P.used)} · artan ${K.fmt(P.left)}${P.saving > K.EPS ? ` · bu ödemeler devretseydi ayda ≈ <b>${K.fmt(P.saving)}</b> faiz (vergili) işleyecekti` : ""}</div>
         <div class="note" style="margin-top:var(--s2)">Paranın aylar içinde nasıl biteceğini görmek için <button class="linkbtn" data-act="openPayoff">${ic("flag")} Borç bitiş planı</button>.</div>
-        <div class="btnrow"><button class="btn" id="plApply">Bu ödemeleri bugünün tarihiyle kaydet</button></div>
+        ${mfoot("plApply", "Bu ödemeleri bugünün tarihiyle kaydet")}
         <div class="note faint">Bu sadece kayıt — gerçek ödemeyi bankandan yapmalısın.</div>`;
       $("#plApply").onclick = () => {
         P.lines.forEach(l => DB.payments.push({ id: K.uid("p"), cardId: l.item.card.id, ccy: l.item.ccy, d: K.isoDate(App.today()), a: l.amount, note: "plan" }));

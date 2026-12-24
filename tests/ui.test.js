@@ -193,7 +193,9 @@ tests["kartlar · telefon"] = Object.assign(async pg => {
 const layout = async pg => {
   const top = sel => `Math.round(document.querySelector("${sel}").getBoundingClientRect().top)`;
   const W = [["ödeme", `App.ACT.pay({ card: "a", ccy: "TRY" })`, "#pAmt", "#pAcc", 0], ["ekstre", `App.ACT.editStatement({ id: "s1" })`, "#sAmt", "#sAcc", 1],
-    ["taksit", `App.ACT.editInst({ id: "i1" })`, "#iPer", "#iAcc", 1], ["kart", `App.ACT.editCard({ card: "a" })`, "", "", 2], ["toplu", `App.ACT.batchStatement()`, "", "", 0]];
+    ["taksit", `App.ACT.editInst({ id: "i1" })`, "#iPer", "#iAcc", 1], ["kart", `App.ACT.editCard({ card: "a" })`, "", "", 2], ["toplu", `App.ACT.batchStatement()`, "", "", 0],
+    ["bekleyen", `App.ACT.pendNew({ card: "a" })`, "#wAmt", "#wCard", 0], ["dönem içi", `App.ACT.periodUpdate({})`, "", "", 0], ["ortak harcama", `App.ACT.shAdd({})`, "#hAmt", "#hCard", 1],
+    ["ekstre taksiti", `App.ACT.stmtInst({ card: "a", ccy: "TRY" })`, "#siP", "#siN", 0], ["gezi", `App.ACT.shTripForm({})`, "", "", 0]];
   for (const [name, js, amt, acc, quiet] of W) {
     await pg.ev(js);
     eq(name + ": tek büyük düğme, seyrek işler altta", await pg.ev(`[document.querySelectorAll("#modal .mfoot > .btn").length, document.querySelectorAll("#modal .quiet button").length, document.querySelector("#modal").lastElementChild.className]`), [1, quiet, "btnrow mfoot"]);
@@ -205,6 +207,20 @@ const layout = async pg => {
     }
     await pg.ev(`App.closeModal()`);
   }
+  await pg.ev(`App.ACT.pendNew({ card: "a" })`); await pg.focus("#wAmt"); await pg.type("250,5"); await pg.click("#wSave");
+  eq("bekleyen kaydedilir", await pg.ev(`App.DB.pending.map(x => x.cardId + x.amountTL)`), ["a250.5"]);
+  await pg.ev(`App.DB.pending = []; App.ACT.shAdd({})`);
+  const foot = `[document.querySelector("#modal .mfoot > .btn").textContent, document.querySelector("#modal .quiet button").textContent]`, f1 = await pg.ev(foot);
+  await pg.click("#hFast"); const f2 = await pg.ev(foot); await pg.click("#hFast");
+  eq("hızlı giriş açık / kapalı: büyük düğme değişir", [f1, f2, await pg.ev(foot)], [["Kaydet + yeni", "Kaydet ve kapat"], ["Harcamayı kaydet", "Kaydet + yeni"], ["Kaydet + yeni", "Kaydet ve kapat"]]);
+  await pg.focus("#hAmt"); await pg.type("80"); await pg.click("#hSave");
+  eq("Kaydet ve kapat", [await pg.modalOpen(), await pg.ev(`App.DB.shared.entries.map(e => e.amount)`)], [false, [80]]);
+  await pg.ev(`App.ACT.shSettle({})`); await pg.focus("#stAmt"); await pg.type("15"); await pg.click("#stSave");
+  eq("kısmi hesaplaşma", await pg.ev(`KT.sharedBalance(App.DB, "p").TRY`), 25);
+  await pg.ev(`App.ACT.openPlanner({})`); await pg.focus("#plAmt"); await pg.type("3000⏎"); await pg.until(`!!document.querySelector("#plApply")`, "dağıtım");
+  await pg.focus("#plAmt"); await pg.type("⏎");
+  eq("dağıtımda Enter ödeme kaydetmez", [await pg.modalOpen(), await pg.ev(`App.DB.payments.length`)], [true, 0]);
+  await pg.ev(`App.closeModal()`);
   await pg.ev(`App.ACT.editCard({ card: "a" }); cName.value = "Yeni Ad"`); await pg.click("#cSave");
   eq("katlı alanlar kaydederken kaybolmaz", await pg.ev(`[App.DB.cards[0].name, App.DB.cards[0].bank, App.DB.cards[0].cutDay, App.DB.cards[0].limit]`), ["Yeni Ad", "Banka A", 7, 100000]);
   await pg.ev(`App.ACT.pay({ card: "a", ccy: "TRY" })`); await pg.click("#pFill [data-fill]:last-child"); await pg.click("#pSave");

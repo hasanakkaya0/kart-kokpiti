@@ -375,7 +375,6 @@ body:has(.modal-bg.open){overflow:hidden}
 .batch-row .hint{font-size:12px;color:var(--ink-3)}
 .batch-row input{padding:9px 11px}
 @media (max-width:520px){.row2:has(> div > .seg){grid-template-columns:minmax(0,1fr)}}
-@media (max-width:520px){#puRows .batch-row{grid-template-columns:minmax(0,1fr);gap:var(--s2)}}
 
 /* ortak */
 .person-tabs{display:flex;gap:var(--s2);flex-wrap:wrap;align-items:center;margin-bottom:var(--s4)}
@@ -1007,3 +1006,9 @@ body.file-drop::after{content:"Yedek dosyasını bırak (.json)";position:fixed;
   .modal .row3{grid-template-columns:repeat(2,minmax(0,1fr))}
   .rows-tight .batch-row{grid-template-columns:minmax(0,1fr) 132px}
 }
+.amt-ccy{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:var(--s1) 10px;align-items:center}
+.amt-ccy .calc-hint{grid-column:1/-1;grid-row:2;margin:0}
+.amt-ccy .seg button{min-width:38px}
+.modal > .mfoot:not(:last-child){margin-top:var(--s3)}
+#plOut:empty{display:none}
+#plOut .mfoot{margin:var(--s3) 0 var(--s2)}

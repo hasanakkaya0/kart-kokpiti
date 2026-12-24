@@ -8,7 +8,7 @@
 (function () {
   "use strict";
   const K = window.KT, App = window.App;
-  const { $, $$, esc } = App, { ic, moneyHtml, moneyMultiHtml } = App.I;
+  const { $, $$, esc } = App, { ic, moneyHtml, moneyMultiHtml, mfoot } = App.I;
   App.sh = { personId: null, trip: "all", last: {} };
 
   const DBs = () => App.DB.shared;
@@ -222,46 +222,42 @@
     const cat = e ? e.cat : "";
     let fast = !e && localStorage.getItem(FAST_KEY) !== "0";   // Enter: tutar → tarih → kaydet ve yenisi
     App.modal(`
-      ${App.mh(e ? "Harcamayı düzenle" : "Ortak harcama ekle")}
-      ${e ? "" : `<label class="check"><input type="checkbox" id="hFast" ${fast ? "checked" : ""}> <span>Hızlı giriş <span class="faint">tutar → Enter → tarih → Enter → kaydedip yenisini açar</span></span></label>`}
-      ${people().length > 1 ? `<label class="lbl">Kiminle</label><select id="hP">${people().map(x => `<option value="${x.id}" ${x.id === p.id ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</select>` : `<input type="hidden" id="hP" value="${p.id}">`}
+      ${App.mh(e ? "Harcamayı düzenle" : "Ortak harcama ekle", "", (e ? "" : "<b>Hızlı giriş</b> açıkken: tutarı yaz, Enter, tarihi yaz, Enter. Kaydedip yenisini açar.<br>") + "İade için eksi tutar gir (ör. -14).")}
+      ${e ? "" : `<label class="check"><input type="checkbox" id="hFast" ${fast ? "checked" : ""}> <span>Hızlı giriş <span class="faint">Enter ile peş peşe</span></span></label>`}
       <label class="lbl">Tutar</label>
-      <div style="display:grid;grid-template-columns:1fr auto;gap:10px;align-items:start">
+      <div class="amt-ccy">
         <input type="text" id="hAmt" class="big" inputmode="decimal" value="${e ? String(e.amount).replace(".", ",") : ""}" placeholder="0,00" autofocus>
         ${App.segHtml("hCcy", [["TRY", "₺"], ["EUR", "€"], ["USD", "$"]], ccy)}
       </div>
-      <div class="note" id="hAmtNote" style="margin-top:var(--s1)">İade için eksi tutar gir (ör. -14).</div>
-      <label class="lbl">Nerede / ne için</label>
-      <input type="text" id="hPlace" value="${e ? esc(e.place || "") : ""}" placeholder="ör. Paradise Beach" list="hPlaces">
-      <datalist id="hPlaces">${[...new Set(S.entries.map(x => x.place).filter(Boolean))].slice(-80).map(x => `<option value="${esc(x)}">`).join("")}</datalist>
+      <div class="row2">
+        <div><label class="lbl">Tarih</label><input type="date" id="hDate" value="${e ? e.d : (L.d || K.isoDate(App.today()))}"></div>
+        <div><label class="lbl">Nerede / ne için</label><input type="text" id="hPlace" value="${e ? esc(e.place || "") : ""}" placeholder="ör. Paradise Beach" list="hPlaces">
+        <datalist id="hPlaces">${[...new Set(S.entries.map(x => x.place).filter(Boolean))].slice(-80).map(x => `<option value="${esc(x)}">`).join("")}</datalist></div>
+      </div>
       <label class="lbl">Kategori</label>
       <div class="chips" id="hCat">${S.categories.map(c => `<button type="button" data-v="${esc(c)}" class="${c === cat ? "on" : ""}">${esc(c)}</button>`).join("")}</div>
-      <div class="row2" id="hDateRow">
-        <div id="hDateBox"><label class="lbl">Tarih</label><input type="date" id="hDate" value="${e ? e.d : (L.d || K.isoDate(App.today()))}"></div>
-        <div><label class="lbl">Gezi <span class="opt">(opsiyonel)</span></label><select id="hTrip"><option value="">— Yok —</option>${S.trips.filter(t => !t.archived || t.id === tripSel).map(t => `<option value="${t.id}" ${t.id === tripSel ? "selected" : ""}>${ic("plane")} ${esc(t.name)}</option>`).join("")}<option value="__new">+ Yeni gezi…</option></select></div>
-      </div>
-      <input type="text" id="hNewTrip" class="hidden" style="margin-top:var(--s2)" placeholder="Yeni gezi adı, ör. Kos Temmuz">
+      ${people().length > 1 ? `<label class="lbl">Kiminle</label><select id="hP">${people().map(x => `<option value="${x.id}" ${x.id === p.id ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</select>` : `<input type="hidden" id="hP" value="${p.id}">`}
       <label class="lbl">Kim ödedi?</label>
       ${App.segHtml("hPaid", [["me", "Ben"], ["them", esc(p.name)]], paidBy)}
-      <div id="hCardBox"><label class="lbl">Hangi kartla <span class="opt">(opsiyonel)</span></label><select id="hCard"><option value="">— Nakit / belirtme —</option>${App.activeCards().map(c => `<option value="${c.id}" ${(e ? e.cardId : L.cardId) === c.id ? "selected" : ""}>${esc(c.name)}</option>`).join("")}</select></div>
       <label class="lbl">Nasıl bölünsün?</label>
       ${App.segHtml("hSplit", [["half", "Yarı yarıya"], ["me", "Hepsi benim"], ["them", "Hepsi " + esc(p.name)], ["custom", "Özel"]], sp.mode === "pct" ? "custom" : sp.mode)}
       <div id="hCustom" class="hidden" style="margin-top:var(--s3)">
-        <div style="display:grid;grid-template-columns:auto 1fr;gap:10px;align-items:center">
+        <div style="display:grid;grid-template-columns:minmax(0,1fr) 112px;gap:10px;align-items:center">
           ${App.segHtml("hCMode", [["amt", "Benim payım tutar"], ["pct", "Benim payım %"]], sp.mode === "pct" ? "pct" : "amt")}
           <input type="text" id="hCVal" inputmode="decimal" value="${sp.mode === "custom" ? String(sp.mine).replace(".", ",") : sp.mode === "pct" ? sp.pct : ""}" placeholder="ör. 12">
         </div>
       </div>
       <div id="hPreview" class="note box" style="margin-top:var(--s3)"></div>
+      <div class="row2">
+        <div id="hCardBox"><label class="lbl">Hangi kartla</label><select id="hCard"><option value="">Nakit / belirtme</option>${App.activeCards().map(c => `<option value="${c.id}" ${(e ? e.cardId : L.cardId) === c.id ? "selected" : ""}>${esc(c.name)}</option>`).join("")}</select></div>
+        <div><label class="lbl">Gezi</label><select id="hTrip"><option value="">Yok</option>${S.trips.filter(t => !t.archived || t.id === tripSel).map(t => `<option value="${t.id}" ${t.id === tripSel ? "selected" : ""}>${esc(t.name)}</option>`).join("")}<option value="__new">+ Yeni gezi…</option></select></div>
+      </div>
+      <input type="text" id="hNewTrip" class="hidden" style="margin-top:var(--s2)" placeholder="Yeni gezi adı, ör. Kos Temmuz">
       <details class="adv" ${e && (e.city || e.note) ? "open" : ""}><summary>Şehir, not</summary>
         <div class="row2"><div><label class="lbl">Şehir</label><input type="text" id="hCity" value="${e ? esc(e.city || "") : (L.city || "")}" placeholder="ör. Kos"></div>
         <div><label class="lbl">Not</label><input type="text" id="hNote" value="${e ? esc(e.note || "") : ""}"></div></div>
       </details>
-      <div class="btnrow">
-        <button class="btn" id="hSave">Kaydet</button>
-        ${e ? `<button class="btn danger" id="hDel">Sil</button>` : `<button class="btn ghost" id="hSaveNew">Kaydet + yeni</button>`}
-        <button class="btn ghost" data-close>Vazgeç</button>
-      </div>
+      ${mfoot("hSave", "Harcamayı kaydet", e ? `<button type="button" class="bad" id="hDel">Harcamayı sil</button>` : `<button type="button" id="hSaveNew">Kaydet + yeni</button>`)}
     `);
     const m = $("#modal");
     App.attachCalc($("#hAmt")); App.attachCalc($("#hCVal"));
@@ -291,11 +287,11 @@
         (imp > K.EPS ? `→ <b class="ok">${esc(pp.name)} sana ${K.fmt(imp, b.ccy)} borçlanır</b>` : imp < -K.EPS ? `→ <b class="info">Sen ${esc(pp.name)}'e ${K.fmt(-imp, b.ccy)} borçlanırsın</b>` : "→ dengeyi değiştirmez");
     };
     const applyFast = () => {
-      if (fast) $("#hAmtNote").after($("#hDateBox")); else $("#hDateRow").prepend($("#hDateBox"));
-      $("#hDateRow").style.gridTemplateColumns = fast ? "1fr" : "";
-      const s = $("#hSave"), sn = $("#hSaveNew"); if (!sn) return;
-      s.classList.toggle("ghost", fast); sn.classList.toggle("ghost", !fast);
-      if (fast) s.before(sn); else sn.before(s);
+      /* hızlı girişte büyük düğme "Kaydet + yeni", kapalıyken "Harcamayı kaydet"; öteki altta küçük */
+      const s = $("#hSave"), sn = $("#hSaveNew"), big = fast ? sn : s, small = fast ? s : sn;
+      $("#modal .quiet").append(small); small.className = "";
+      $("#modal .mfoot").prepend(big); big.className = "btn";
+      s.textContent = fast ? "Kaydet ve kapat" : "Harcamayı kaydet";
     };
     if (!e) {
       applyFast();
@@ -351,19 +347,20 @@
     App.modal(`
       ${App.mh(s0 ? "Hesaplaşmayı düzenle" : "Hesaplaş · " + esc(p.name))}
       ${!s0 ? `<div class="card flat" style="padding:6px 14px;margin:var(--s2) 0 var(--s1)">${balList || '<div class="empty" style="padding:12px">Açık borç yok</div>'}</div>
-        ${balList ? `<button class="btn soft block" id="stAll" style="margin-top:var(--s2)">Tümünü kapat (her para birimi için ayrı kayıt)</button><div class="note" style="text-align:center;margin:var(--s3) 0 0">— ya da kısmi ödeme gir —</div>` : ""}` : ""}
+        ${balList ? `<button class="btn soft block" id="stAll" style="margin-top:var(--s2)">Tümünü kapat (her para birimi için ayrı kayıt)</button>` : ""}` : ""}
+      <label class="lbl">${!s0 && balList ? "Ya da kısmi tutar" : "Tutar"}</label>
+      <div class="amt-ccy">
+        <input type="text" id="stAmt" class="big" inputmode="decimal" value="${s0 ? String(s0.amount).replace(".", ",") : (Math.abs(bal[firstCcy]) > K.EPS ? String(Math.abs(bal[firstCcy])).replace(".", ",") : "")}">
+        ${App.segHtml("stCcy", [["TRY", "₺"], ["EUR", "€"], ["USD", "$"]], firstCcy)}
+      </div>
       <label class="lbl">Kim kime ödedi?</label>
       ${App.segHtml("stDir", [["in", esc(p.name) + " bana ödedi"], ["out", "Ben " + esc(p.name) + "'e ödedim"]], dir0)}
-      <label class="lbl">Hangi borç için?</label>
-      ${App.segHtml("stCcy", [["TRY", "₺ TL"], ["EUR", "€ Euro"], ["USD", "$ Dolar"]], firstCcy)}
-      <label class="lbl">Tutar</label>
-      <input type="text" id="stAmt" class="big" inputmode="decimal" value="${s0 ? String(s0.amount).replace(".", ",") : (Math.abs(bal[firstCcy]) > K.EPS ? String(Math.abs(bal[firstCcy])).replace(".", ",") : "")}">
       <div id="stFx" class="hidden">
         <label class="check" style="margin-top:var(--s3)"><input type="checkbox" id="stAsTL" ${s0 && s0.paidAs ? "checked" : ""}> TL olarak ödendi</label>
         <div id="stFxBox" class="row2 hidden"><div><label class="lbl">Kullanılan kur</label><input type="text" id="stRate" inputmode="decimal" value="${s0 && s0.paidAs ? String(s0.paidAs.rate).replace(".", ",") : String(K.rateFor(DB, ym, firstCcy === "TRY" ? "EUR" : firstCcy) || "").replace(".", ",")}"></div><div><label class="lbl">Ödenen TL</label><input type="text" id="stTL" readonly></div></div>
       </div>
       <div class="row2"><div><label class="lbl">Tarih</label><input type="date" id="stDate" value="${s0 ? s0.d : K.isoDate(App.today())}"></div><div><label class="lbl">Not</label><input type="text" id="stNote" value="${s0 ? esc(s0.note || "") : ""}" placeholder="ör. IBAN"></div></div>
-      <div class="btnrow"><button class="btn" id="stSave">Kaydet</button>${s0 ? `<button class="btn danger" id="stDel">Sil</button>` : ""}<button class="btn ghost" data-close>Vazgeç</button></div>
+      ${mfoot("stSave", "Hesaplaşmayı kaydet", s0 ? `<button type="button" class="bad" id="stDel">Hesaplaşmayı sil</button>` : "")}
     `);
     const m = $("#modal");
     App.attachCalc($("#stAmt"));
@@ -496,11 +493,11 @@
     const S = DBs(), t = id ? tripById(id) : null, p = currentPerson();
     const n = t ? S.entries.filter(e => e.tripId === t.id).length : 0;
     App.modal(`
-      ${App.mh(t ? "Geziyi düzenle" : "Yeni gezi", "Gezi = harcamaları gruplamak için etiket (tatil, ev alışverişi, doğum günü…).")}
+      ${App.mh(t ? "Geziyi düzenle" : "Yeni gezi", "", "Gezi = harcamaları gruplamak için etiket (tatil, ev alışverişi, doğum günü…).")}
       <label class="lbl">Ad</label><input type="text" id="tName" value="${t ? esc(t.name) : ""}" placeholder="ör. Kos Temmuz" autofocus>
       ${t ? `<label class="check" style="margin-top:var(--s3)"><input type="checkbox" id="tArch" ${t.archived ? "checked" : ""}> Arşivle (yeni harcamalarda listelenmez)</label>` : ""}
-      <div class="btnrow"><button class="btn" id="tSave">Kaydet</button>${t ? `<button class="btn danger" id="tDel">Geziyi sil</button>` : ""}<button class="btn ghost" data-close>Vazgeç</button></div>
-      ${t && n ? `<div class="note" style="margin-top:var(--s2)">Silersen ${n} harcama silinmez, sadece "gezisiz" olur.</div>` : ""}`);
+      ${t && n ? `<div class="note" style="margin-top:var(--s2)">Silersen ${n} harcama silinmez, sadece "gezisiz" olur.</div>` : ""}
+      ${mfoot("tSave", "Geziyi kaydet", t ? `<button type="button" class="bad" id="tDel">Geziyi sil</button>` : "")}`);
     $("#tSave").onclick = () => {
       const nm = val("tName").trim(); if (!nm) return App.toast("Ad gir");
       if (t) { t.name = nm; t.archived = !!($("#tArch") && $("#tArch").checked); }
@@ -513,7 +510,7 @@
     const S = DBs(), p = id ? personById(id) : null;
     App.modal(`${App.mh(p ? "Kişiyi düzenle" : "Kişi ekle")}
       <label class="lbl">Ad</label><input type="text" id="psName" value="${p ? esc(p.name) : ""}" autofocus>
-      <div class="btnrow"><button class="btn" id="psSave">Kaydet</button>${p ? `<button class="btn danger" id="psDel">Kişiyi ve defterini sil</button>` : ""}<button class="btn ghost" data-close>Vazgeç</button></div>`);
+      ${mfoot("psSave", "Kişiyi kaydet", p ? `<button type="button" class="bad" id="psDel">Kişiyi ve defterini sil</button>` : "")}`);
     $("#psSave").onclick = () => {
       const nm = val("psName").trim(); if (!nm) return App.toast("Ad gir");
       if (p) p.name = nm; else { const np = { id: K.uid("u"), name: nm }; S.people.push(np); App.sh.personId = np.id; App.sh.trip = "all"; }
@@ -533,7 +530,7 @@
       ${p ? `<label class="lbl">Bu defterin kişisi</label><div style="display:flex;gap:8px"><input type="text" value="${esc(p.name)}" disabled><button class="btn ghost" data-act="shEditPerson" data-id="${p.id}">Düzenle</button></div>` : ""}
       <label class="lbl">Kategoriler <span class="opt">(virgülle ayır)</span></label>
       <textarea id="ssCats" rows="3">${esc(S.categories.join(", "))}</textarea>
-      <div class="btnrow"><button class="btn" id="ssSave">Kaydet</button><button class="btn ghost" data-close>Vazgeç</button></div>`);
+      ${mfoot("ssSave", "Ayarları kaydet")}`);
     $("#ssSave").onclick = () => {
       App.DB.settings.myName = val("ssMe").trim() || "Ben";
       const cats = val("ssCats").split(",").map(x => x.trim()).filter(Boolean);
